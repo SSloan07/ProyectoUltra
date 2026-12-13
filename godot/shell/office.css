@@ -1,0 +1,25 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #091617; color: #fff2d1; font: 15px Georgia,serif; }
+body, canvas { width:100vw; height:100vh; overflow:hidden; }
+canvas { display:block; outline:none; touch-action:none; cursor:grab; }
+canvas:active { cursor:grabbing; }
+#status { display:grid; place-content:center; text-align:center; gap:14px; position:absolute; inset:0; background:#091617; }
+progress { width:220px; height:5px; accent-color:#d9ad64; }
+button,nav { background:#0b2223f5; color:inherit; border:1px solid #c9a769b0; }
+button { cursor:pointer; font:inherit; }
+nav { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; padding:2px; border-radius:8px; box-shadow:0 4px 18px #0008; }
+nav button { border:none; background:none; height:34px; min-width:36px; font:20px Georgia,serif; }
+nav button:nth-child(3) { border-inline:1px solid #ccad6950; white-space:nowrap; font:14px Georgia,serif; padding:0 14px; }
+#pins button { position:absolute; transform:translate(-50%,-50%); font:600 clamp(10px,1vw,14px) system-ui,sans-serif; white-space:nowrap; padding:5px 10px; border-radius:4px; box-shadow:0 3px 10px #0007; }
+#pins .active::before { content:""; display:inline-block; border-radius:50%; width:.55em; height:.55em; background:#90e4a8; box-shadow:0 0 6px #90e4a8; margin-right:.5em; }
+#pins button.active { border-color:#90e4a8; }
+button:hover, #pins button[aria-pressed=true] { background:#ecd29c; color:#172322; }
+button:focus-visible { outline:3px solid #fff; }
+@media(max-width:540px) { #pins button {padding:3px 5px} }
+#stick,body[data-room] :is(#pins,nav){display:none}
+body[data-room] canvas{cursor:default}
+body[data-room] canvas:active{cursor:grabbing}
+@media(any-pointer:coarse){
+    body[data-room]:not(.conversation) #stick{display:grid;place-items:center;position:absolute;left:16px;bottom:18px;width:96px;height:96px;border-radius:50%;background:#13170e88;border:1px solid #e2c284bd;touch-action:none}
+    #stick span{height:38px;width:38px;background:#ffe7b8bd;border:1px solid #fff3d6;box-shadow:0 3px 9px #0008;border-radius:50%;pointer-events:none}
+}

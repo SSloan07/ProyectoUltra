@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oficina Ultra · Plano</title>
+<link rel="stylesheet" href="office.css">
+<script src="$GODOT_URL" defer></script>
+<script src="bridge.js" defer></script>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Plano de la oficina. Arrastra para girar y usa la rueda para ampliar."></canvas>
+<div id="pins"></div>
+<div id="stick" aria-hidden="true"><span></span></div>
+<nav aria-label="Cámara">
+<button data-command="left" aria-label="Girar a la izquierda" title="Girar a la izquierda">↶</button>
+<button data-command="right" aria-label="Girar a la derecha" title="Girar a la derecha">↷</button>
+<button data-command="home" title="Restablecer la vista">Vista general</button>
+<button data-command="out" aria-label="Alejar" title="Alejar">−</button>
+<button data-command="in" aria-label="Acercar" title="Acercar">+</button>
+</nav>
+<div role="status" id="status"><span>Preparando la oficina</span><progress max="1"></progress></div>
+<script type="application/json" id="config">$GODOT_CONFIG</script>
+</body>
+</html>

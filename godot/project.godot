@@ -1,0 +1,22 @@
+config_version=5
+
+[application]
+config/name="Oficina Ultra"
+run/main_scene="res://office.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.048, 0.089, 0.094, 1)
+run/max_fps=40
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/stretch/mode="disabled"
+window/handheld/orientation=1
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=0
+lights_and_shadows/directional_shadow/size=1024
+environment/defaults/default_clear_color=Color(0.048, 0.089, 0.094, 1)

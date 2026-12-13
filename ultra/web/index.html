@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5ecd6">
+  <link rel="icon" href="marca.svg">
+  <title>Oficina · ProyectoUltra</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="visit.css">
+  <link rel="preload" as="image" href="oficina.png">
+  <script src="balance.js" defer></script>
+  <script src="visit.js" defer></script>
+  <script src="dialogue.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="#oficina"><img width="45" height="52" alt="" src="marca.svg">ProyectoUltra</a>
+  <nav aria-label="Secciones">
+    <a href="#oficina">Oficina</a>
+    <a href="#visita/planificacion" id="explore" hidden>Recorrer en 3D</a>
+    <a href="#kanban">Kanban</a>
+    <a href="#actividad">Actividad</a>
+  </nav>
+  <div class="live">
+    <div class="edition">
+      <time id="dateline"></time>
+      <span class="connection" id="connection" role="status">Conectando</span>
+    </div>
+    <button id="bell" data-open="decisions" aria-label="Decisiones pendientes" disabled>
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4V2m-2 0h4M5 21v-2l2-2 1-7a6 6 0 0 1 12 0l1 7 2 2v2ZM7 17h14M12 24q2 3 4 0M11 11q0-3 2-3"/></svg>
+      <span id="count" hidden></span>
+    </button>
+  </div>
+</header>
+<main id="content" tabindex="-1"><p class="empty" role="status">Abriendo la oficina…</p></main>
+<div id="strip"></div>
+<dialog aria-labelledby="dialog-title">
+  <div class="dialog-head">
+    <button type="button" data-return hidden>← Volver</button>
+    <button type="button" data-close aria-label="Cerrar">×</button>
+  </div>
+  <section id="detail"></section>
+</dialog>
+<dialog id="conversation" aria-labelledby="speaker"></dialog>
+<noscript>Activa JavaScript para abrir las salas de trabajo.</noscript>
+</body>
+</html>

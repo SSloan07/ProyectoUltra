@@ -19,6 +19,61 @@ class StorageTests(unittest.TestCase):
         self.project.mkdir()
         self.store = Store(self.project)
 
+    def test_migration_is_idempotent_and_rejects_unknown_versions(self):
+        import copy
+        from ultra.store import upgrade
+        job = self.store.create("objetivo", quick=True, model=None, retries=0, timeout=30)
+        job.update(queue=["ejecucion", "revision"], remaining_fixes=0,
+                   steps=[dict(turn="revision", verdict="changes", summary="pendiente")])
+        upgrade(job)
+        once = copy.deepcopy(job)
+        self.assertEqual(upgrade(job), once)
+        self.assertTrue(job["exhausted"])
+        self.assertEqual(job["deferred_correction"], ["ejecucion", "revision"])
+        self.assertEqual(job["queue"], [])
+        with self.assertRaises(OfficeError):
+            upgrade(dict(job, schema_version=99))
+
+    def test_legacy_decision_survives_two_reloads(self):
+        job = self.store.create("objetivo", quick=True, model=None, retries=2, timeout=30)
+        job.update(status="blocked", error="Pregunta", remaining_fixes=1,
+                   queue=["ejecucion", "revision"],
+                   steps=[dict(turn="rapido", verdict="ok", summary="Plan")])
+        self.store.save(job)
+        expected = job["tasks"][0].copy()
+        notices = job["notices"].copy()
+        self.assertEqual(expected["state"], "blocked")
+        self.assertEqual(expected["reason"], "decision")
+        self.assertEqual(expected["message"], "Pregunta")
+        self.assertEqual(set(notices), {expected["id"]})
+        for _ in range(2):
+            store = Store(self.project)
+            restored = store.get(job["id"])
+            self.assertEqual(restored["tasks"][0], expected)
+            self.assertEqual(restored["notices"], notices)
+            self.assertEqual(restored["remaining_fixes"], 1)
+            store.save(restored)
+
+    def test_ambiguous_legacy_block_survives_two_reloads(self):
+        job = self.store.create("objetivo", quick=True, model=None, retries=2, timeout=30)
+        job.update(status="blocked", error="Pregunta pendiente", remaining_fixes=1,
+                   queue=["ejecucion", "revision"], active_task=f"{job['id']}-1")
+        self.store.save(job)
+        first = job["tasks"][0]
+        self.assertEqual(first["reason"], "ambiguous")
+        self.assertEqual(first["state"], "blocked")
+        self.assertEqual(first["message"], "Pregunta pendiente")
+        self.assertEqual(set(job["notices"]), {first["id"]})
+        self.assertEqual(job["notices"][first["id"]]["category"], "ambiguous")
+        for _ in range(2):
+            store = Store(self.project)
+            restored = store.get(job["id"])
+            self.assertEqual(restored["tasks"], job["tasks"])
+            self.assertEqual(restored["notices"], job["notices"])
+            self.assertEqual(restored["remaining_fixes"], 1)
+            self.assertIsNone(restored["active_task"])
+            store.save(restored)
+
     def test_lock_by_real_directory(self):
         link = self.root / "alias"
         link.symlink_to(self.project)

@@ -8,3 +8,7 @@ build/
 dist/
 .env
 .env.*
+
+# La caché del editor y la exportación web se generan en cada equipo.
+/godot/.godot/
+/ultra/web/plano/
