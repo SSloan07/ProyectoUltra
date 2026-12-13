@@ -151,3 +151,28 @@ else:
             with self.assertRaises(KeyboardInterrupt):
                 self.invoke()
         self.assertIsNotNone(processes[0].returncode)
+
+    def test_stop_marker_prevents_next_process_and_interrupts_current(self):
+        self.fake(
+            """
+import signal, time
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+pathlib.Path("stop").touch()
+try:
+    time.sleep(10)
+finally:
+    pathlib.Path("stopped").touch()
+"""
+        )
+        for _ in range(2):
+            with self.assertRaises(KeyboardInterrupt):
+                run(
+                    self.project,
+                    "Prueba",
+                    write=False,
+                    model=None,
+                    timeout=5,
+                    stop=self.project / "stop",
+                )
+            self.assertTrue((self.project / "stopped").exists())
+            self.binary.unlink(missing_ok=True)

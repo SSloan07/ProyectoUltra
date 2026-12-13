@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 
 
 class RunnerError(RuntimeError):
@@ -112,6 +113,25 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
+def _communicate(process, prompt: str, timeout: int, stop: Path | None) -> None:
+    deadline = time.monotonic() + timeout
+    payload = prompt.encode("utf-8")
+    while True:
+        if stop is not None and stop.exists():
+            raise KeyboardInterrupt
+        remaining = deadline - time.monotonic()
+        try:
+            process.communicate(
+                payload, timeout=min(0.5, remaining) if stop else remaining
+            )
+            return
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
+            # communicate conserva el resto de la entrada tras un timeout.
+            payload = None
+
+
 def run(
     project: Path,
     prompt: str,
@@ -120,9 +140,12 @@ def run(
     model: str | None,
     timeout: int,
     lock_fd: int | None = None,
+    stop: Path | None = None,
 ) -> dict:
     """Ejecuta una intervención y propaga las interrupciones al coordinador."""
     try:
+        if stop is not None and stop.exists():
+            raise KeyboardInterrupt
         project = project.resolve()
         if not project.is_dir():
             raise RunnerError(f"No existe el directorio del proyecto: {project}")
@@ -166,7 +189,7 @@ def run(
                 pass_fds=() if lock_fd is None else (lock_fd,),
             ) as process:
                 try:
-                    process.communicate(prompt.encode("utf-8"), timeout=timeout)
+                    _communicate(process, prompt, timeout, stop)
                 except subprocess.TimeoutExpired as exc:
                     _stop(process)
                     raise RunnerError(
