@@ -48,8 +48,10 @@ class RunnerTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def fake(self, body):
-        self.binary.write_text(f"#!{sys.executable}\n{_FAKE}\n{body}", encoding="utf-8")
+    def fake(self, body, *, startup=""):
+        self.binary.write_text(
+            f"#!{sys.executable}\n{startup}\n{_FAKE}\n{body}", encoding="utf-8"
+        )
         self.binary.chmod(0o700)
 
     def test_call(self):
@@ -87,6 +89,24 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(args[args.index("--sandbox") + 1], mode)
                 self.assertNotIn(prompt, args)
                 self.assertFalse(Path(args[args.index("-o") + 1]).parent.exists())
+
+    def test_slow_reader_receives_entire_large_prompt(self):
+        self.fake(
+            f"result.write_text({json.dumps(_ANSWER)!r})",
+            startup="import time; time.sleep(0.8)",
+        )
+        prompt = "á" * (50 * 1024)
+        answer = run(
+            self.project,
+            prompt,
+            write=False,
+            model=None,
+            timeout=5,
+            stop=self.project / "stop",
+        )
+        self.assertEqual(answer, _ANSWER)
+        request = json.loads((self.project / "request").read_text())
+        self.assertEqual(request["prompt"], prompt)
 
     def invoke(self, timeout=5):
         return run(self.project, "Prueba", write=False, model=None, timeout=timeout)
@@ -142,12 +162,15 @@ else:
     def test_interrupt_propagates_after_cleanup(self):
         self.fake("import time; time.sleep(5)")
         processes = []
+        wait = subprocess.Popen.wait
 
         def interrupt(process, *args, **kwargs):
+            if processes:
+                return wait(process, *args, **kwargs)
             processes.append(process)
             raise KeyboardInterrupt
 
-        with patch.object(subprocess.Popen, "communicate", interrupt):
+        with patch.object(subprocess.Popen, "wait", interrupt):
             with self.assertRaises(KeyboardInterrupt):
                 self.invoke()
         self.assertIsNotNone(processes[0].returncode)

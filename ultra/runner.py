@@ -113,23 +113,18 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
-def _communicate(process, prompt: str, timeout: int, stop: Path | None) -> None:
+def _wait(process: subprocess.Popen, timeout: int, stop: Path | None) -> None:
     deadline = time.monotonic() + timeout
-    payload = prompt.encode("utf-8")
     while True:
         if stop is not None and stop.exists():
             raise KeyboardInterrupt
         remaining = deadline - time.monotonic()
         try:
-            process.communicate(
-                payload, timeout=min(0.5, remaining) if stop else remaining
-            )
+            process.wait(timeout=min(0.5, remaining) if stop else remaining)
             return
         except subprocess.TimeoutExpired:
             if time.monotonic() >= deadline:
                 raise
-            # communicate conserva el resto de la entrada tras un timeout.
-            payload = None
 
 
 def run(
@@ -153,7 +148,14 @@ def run(
         executable = shutil.which("codex", path=env["PATH"])
         if not executable:
             raise RunnerError("No se encontró Codex CLI. Instala `codex` en el PATH.")
-        with tempfile.TemporaryDirectory(prefix="ultra-") as directory:
+        with (
+            tempfile.TemporaryDirectory(prefix="ultra-") as directory,
+            tempfile.TemporaryFile() as request,
+        ):
+            # Codex puede tardar en abrir stdin. El sondeo de pausa debe seguir
+            # funcionando aunque el encargo supere la capacidad de una tubería.
+            request.write(prompt.encode("utf-8"))
+            request.seek(0)
             schema = Path(directory) / "schema.json"
             result = Path(directory) / "result.json"
             schema.write_text(json.dumps(_SCHEMA), encoding="utf-8")
@@ -178,18 +180,21 @@ def run(
             if model:
                 argv.append(f"--model={model}")
             argv.append("-")
-            with tempfile.TemporaryFile() as log, subprocess.Popen(
-                argv,
-                cwd=project,
-                env=env,
-                stdin=subprocess.PIPE,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                pass_fds=() if lock_fd is None else (lock_fd,),
-            ) as process:
+            with (
+                tempfile.TemporaryFile() as log,
+                subprocess.Popen(
+                    argv,
+                    cwd=project,
+                    env=env,
+                    stdin=request,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    pass_fds=() if lock_fd is None else (lock_fd,),
+                ) as process,
+            ):
                 try:
-                    _communicate(process, prompt, timeout, stop)
+                    _wait(process, timeout, stop)
                 except subprocess.TimeoutExpired as exc:
                     _stop(process)
                     raise RunnerError(

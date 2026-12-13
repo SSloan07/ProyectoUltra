@@ -160,3 +160,23 @@ class CliTests(unittest.TestCase):
         self.cli("resume", self.project)
         self.assertEqual(self.status()["status"], "completed")
         self.assertEqual(self.calls(), [READ, READ, WRITE, READ])
+
+    def test_plan_approval_and_resume_by_id(self):
+        self.cli("run", self.project, OBJECTIVE, "--quick", "--plan")
+        plan = self.status()
+        self.assertEqual(plan["status"], "paused")
+        self.assertTrue(plan["awaiting_approval"])
+        self.assertEqual(self.calls(), [READ])
+        self.assertFalse((self.project / "guía.md").exists())
+        self.cli("run", self.project, OBJECTIVE, "--quick", "--plan")
+        second = self.status()["id"]
+        self.cli("resume", self.project, "--id", plan["id"], "--note", "Solo Markdown")
+        self.assertEqual(self.status()["id"], plan["id"])
+        self.assertEqual(self.status()["status"], "completed")
+        self.assertEqual(self.status()["notes"][0]["note"], "Solo Markdown")
+        self.assertEqual(self.calls(), [READ, READ, WRITE, READ])
+        previous = json.loads(
+            self.cli("status", self.project, "--id", second, "--json")
+        )
+        self.assertTrue(previous["awaiting_approval"])
+        self.cli("resume", self.project, "--id", "123", success=False)

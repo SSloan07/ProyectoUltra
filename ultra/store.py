@@ -34,7 +34,10 @@ class Store:
         if self.folder.is_relative_to(self.project):
             raise OfficeError("Usa XDG_STATE_HOME fuera del proyecto.")
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.stop = self.folder / "stop"
+        self.current = self.folder / "current"
+
+    def stop_marker(self, job):
+        return self.folder / f"{int(job['id'])}.stop"
 
     @contextmanager
     def lock(self):
@@ -48,19 +51,46 @@ class Store:
 
     def busy(self):
         try:
-            with self.lock():
+            with (self.folder / "lock").open("r") as handle:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 return False
-        except OfficeError:
+        except FileNotFoundError:
+            return False
+        except BlockingIOError:
             return True
 
     def history(self):
         for path in sorted(self.folder.glob("*.json"), reverse=True):
-            yield json.loads(path.read_text(encoding="utf-8"))
+            yield self.get(path.stem)
+
+    def get(self, job_id):
+        path = self.folder / f"{int(job_id)}.json"
+        if not path.is_file():
+            raise OfficeError(f"No existe la tarea {job_id} en este proyecto.")
+        job = json.loads(path.read_text(encoding="utf-8"))
+        if job["id"] != path.stem or job["project"] != str(self.project):
+            raise OfficeError("El registro no corresponde a esta tarea.")
+        return job
 
     def latest(self):
-        job = next(self.history(), None)
-        if job is None:
-            raise OfficeError(f"No hay tareas para {self.project}.")
+        if self.current.is_symlink():
+            return self.get(self.current.readlink().stem)
+        # También admite registros creados antes de permitir reanudar por ID.
+        try:
+            return next(self.history())
+        except StopIteration:
+            raise OfficeError(f"No hay tareas para {self.project}.") from None
+
+    def inspect(self, job):
+        if job["status"] == "running" and (
+            not self.busy() or job["id"] != self.latest()["id"]
+        ):
+            job = self.get(job["id"])
+            if job["status"] == "running":
+                job.update(
+                    status="paused",
+                    error="El proceso terminó sin guardar el último paso.",
+                )
         return job
 
     def create(self, objective, *, quick, model, timeout, retries):
@@ -92,3 +122,8 @@ class Store:
                 os.replace(stream.name, dest)
             finally:
                 Path(stream.name).unlink(missing_ok=True)
+        if not self.current.is_symlink() or self.current.readlink().name != dest.name:
+            pointer = self.folder / ".next"
+            pointer.unlink(missing_ok=True)
+            pointer.symlink_to(dest.name)
+            os.replace(pointer, self.current)

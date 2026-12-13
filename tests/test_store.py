@@ -48,3 +48,15 @@ class StorageTests(unittest.TestCase):
         for invalid in (self.root, "/", Path.home(), self.root / "missing"):
             with self.assertRaises(OfficeError):
                 Store(invalid)
+
+    def test_reports_abandoned_jobs_without_changing_live_job(self):
+        job = self.store.create("old", quick=True, model=None, timeout=2, retries=1)
+        self.store.save(job)
+        self.assertEqual(self.store.inspect(job)["status"], "paused")
+        with self.store.lock():
+            current = self.store.create(
+                "new", quick=True, model=None, timeout=2, retries=1
+            )
+            self.store.save(current)
+            self.assertEqual(self.store.inspect(job)["status"], "paused")
+            self.assertEqual(self.store.inspect(current)["status"], "running")

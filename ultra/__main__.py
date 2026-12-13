@@ -42,6 +42,11 @@ def parse():
                 help="Plan, implementación y revisión sin mesa",
             )
             sub.add_argument(
+                "--plan",
+                action="store_true",
+                help="Pausar antes de escribir. Usa resume para aprobar el plan",
+            )
+            sub.add_argument(
                 "--retries",
                 type=int,
                 choices=range(6),
@@ -61,6 +66,10 @@ def parse():
                 type=positive,
                 help="Segundos por intervención (por defecto 900)",
             )
+        if command in ("status", "resume"):
+            sub.add_argument("--id", type=positive, help="Elegir una tarea de history")
+        if command == "resume":
+            sub.add_argument("--note", help="Aclaración para los turnos pendientes")
         if command == "status":
             sub.add_argument(
                 "--json",
@@ -74,17 +83,13 @@ def parse():
 
 
 def status(store, args):
-    job = store.latest()
-    if job["status"] == "running" and not store.busy():
-        job = store.latest()
-        if job["status"] == "running":
-            job.update(
-                status="paused", error="El proceso terminó sin guardar el último paso."
-            )
+    job = store.inspect(store.get(args.id) if args.id else store.latest())
     if args.json:
         print(json.dumps(job, ensure_ascii=False, indent=2))
         return
-    print(f"{job['status']} · {job['project']}\n{job['objective']}")
+    print(f"{job['status']} · {job['id']} · {job['project']}\n{job['objective']}")
+    if job.get("awaiting_approval"):
+        print("Plan listo. Usa ultra resume para permitir la edición.")
     print(f"{len(job['steps'])} pasos guardados · {job['updated']}")
     if job["queue"]:
         print("Turno pendiente:", label(job["queue"][0]))
@@ -106,13 +111,19 @@ def worker(project, fd):
 
 def launch(store, args, fd):
     if args.command == "resume":
-        job = store.latest()
+        job = store.get(args.id) if args.id else store.latest()
         if job["status"] == "completed":
             raise OfficeError("Esta tarea ya se completó.")
         if args.timeout:
             job["timeout"] = args.timeout
         if args.model:
             job["model"] = args.model
+        if args.note:
+            job.setdefault("notes", []).append(
+                {"previous_error": job["error"], "note": args.note}
+            )
+        if job.get("awaiting_approval"):
+            job.update(plan=False, awaiting_approval=False)
     else:
         job = store.create(
             args.objective,
@@ -121,8 +132,9 @@ def launch(store, args, fd):
             timeout=args.timeout or 900,
             retries=args.retries,
         )
+        job["plan"] = args.plan
     job.update(status="running", error=None, remaining_fixes=job["retries"])
-    store.stop.unlink(missing_ok=True)
+    store.stop_marker(job).unlink(missing_ok=True)
     store.save(job)
     if not args.background:
         signal.signal(signal.SIGTERM, interrupt)
@@ -159,18 +171,20 @@ def main():
         store = Store(args.path)
         if args.command == "history":
             for job in store.history():
+                job = store.inspect(job)
                 print(
+                    job["id"],
                     job["created"],
                     job["status"],
                     job["objective"],
-                    store.folder / f"{job['id']}.json",
                 )
         elif args.command == "status":
             status(store, args)
         elif args.command == "stop":
-            if not store.busy() or store.latest()["status"] != "running":
+            job = store.latest()
+            if not store.busy() or job["status"] != "running":
                 raise OfficeError("No hay una tarea en ejecución.")
-            store.stop.touch(mode=0o600)
+            store.stop_marker(job).touch(mode=0o600)
             print("Pausa solicitada. Consulta el estado con ultra status.")
         else:
             with store.lock() as fd:

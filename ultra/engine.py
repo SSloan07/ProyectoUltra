@@ -54,9 +54,13 @@ def context(job, turn):
         phase = "Ronda " + turn.split("/")[1] + " de 2. "
     else:
         phase = ""
-    return phase + json.dumps(
-        reports[:1] + reports[max(1, len(reports) - 20) :], ensure_ascii=False
-    )
+    if len(reports) > 21:
+        reports = reports[:1] + reports[-20:]
+    for note in job.get("notes", []):
+        if note["previous_error"]:
+            reports.append(("Bloqueo anterior", note["previous_error"][:5000]))
+            reports.append(("Respuesta del usuario", note["note"]))
+    return phase + json.dumps(reports, ensure_ascii=False)
 
 
 def advance(job, result):
@@ -82,24 +86,30 @@ def advance(job, result):
     job["queue"] = remaining
     if not remaining:
         job["status"] = "completed"
+    elif job.get("plan") and remaining[0] in WRITERS:
+        job.update(status="paused", awaiting_approval=True)
 
 
 def work(store, job, lock_fd):
+    stop = store.stop_marker(job)
     try:
         while job["status"] == "running":
-            if store.stop.exists():
+            if stop.exists():
                 raise KeyboardInterrupt
             turn = job["queue"][0]
             role = turn.split("/")[0]
             print(f"[{len(job['steps'])+1}] {label(turn)}", flush=True)
+            objective = job["objective"]
+            for note in job.get("notes", []):
+                objective += "\nAclaración del usuario: " + note["note"]
             result = runner.run(
                 store.project,
-                office.prompt(role, job["objective"], context(job, turn)),
+                office.prompt(role, objective, context(job, turn)),
                 write=role in WRITERS,
                 model=job["model"],
                 timeout=job["timeout"],
                 lock_fd=lock_fd,
-                stop=store.stop,
+                stop=stop,
             )
             advance(job, result)
             store.save(job)
@@ -118,4 +128,7 @@ def work(store, job, lock_fd):
             store.save(job)
     if job["error"]:
         print(job["error"], flush=True)
+    if job.get("awaiting_approval"):
+        print("Plan listo. Usa ultra resume para permitir la edición.", flush=True)
+        return 0
     return {"completed": 0, "paused": 130}.get(job["status"], 1)
