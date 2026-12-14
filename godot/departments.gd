@@ -56,21 +56,28 @@ func _globe():
         rod(foot,foot*.81+Vector3.UP*.689,.044,NUT)
         rod(foot*.941+Vector3.UP*.223,Vector3(0,.17,0),.024,OAK)
         ball(foot.x,.06,foot.z,.092,.101,.092,GOLD,"knob")
-    brass(0,.699,0,.344,.08,"47301c")
-    brass(0,.742,0,.356,.018)
-    ball(0,1.18,0,.787,.787,.787,"173e3c")
-    var coast := MeshInstance3D.new()
-    coast.mesh = preload("res://interior/world.res")
-    coast.transform = frame*Transform3D(Basis(Vector3.BACK,.32).scaled(Vector3.ONE*.398),
-        Vector3(0,1.18,0))
-    add_child(coast)
-    for i in range(-3,4):
-        var latitude := i*.094
-        var r := sqrt(.396*.396-latitude*latitude)
-        var b := Basis(Vector3.BACK,.32)
-        piece("ring",Vector3(0,1.18,0)+b.y*latitude,Vector3(r,.045,r),GOLD,b)
-    piece("ring",Vector3(0,1.18,0),Vector3(.461,.199,.461),GOLD,
-        Basis(Vector3.UP,-.28)*Basis(Vector3.RIGHT,PI*.5))
+    for band in [[.687,.325,.05,NUT],[.712,.35,.025,OAK],[.737,.356,.018,GOLD]]:
+        var mid: float = band[0]
+        rod(Vector3(0,mid-band[2]*.5,0),Vector3(0,mid+band[2]*.5,0),band[1],band[3],"turned")
+    var globe := MeshInstance3D.new()
+    var map := SphereMesh.new()
+    map.radial_segments = 56
+    map.rings = 28
+    map.radius = .396
+    map.height = .792
+    var varnish := ShaderMaterial.new()
+    varnish.shader = preload("res://interior/cartography.gdshader")
+    varnish.set_shader_parameter("coast",preload("res://interior/atlas.res"))
+    varnish.set_shader_parameter("surfaces",SURFACES)
+    map.material = varnish
+    globe.mesh = map
+    var tilt := Basis(Vector3.BACK,.32)
+    globe.transform = frame*Transform3D(tilt*Basis(Vector3.UP,-.58),Vector3(0,1.18,0))
+    add_child(globe)
+    piece("ring",Vector3(0,1.18,0),Vector3(.422,.146,.422),GOLD,
+        tilt*Basis(Vector3.UP,-.31)*Basis(Vector3.RIGHT,PI*.5))
+    piece("ring",Vector3(0,1.18,0),Vector3(.445,.119,.445),NUT)
+    piece("ring",Vector3(0,1.19,0),Vector3(.436,.052,.436),GOLD)
     for s in [-1,1]:
         ball(-.126*s,1.18+.385*s,0,.056,.056,.056,GOLD,"knob")
 
@@ -79,26 +86,17 @@ func _easel(blueprint: bool):
     collision(0,0,1.284,.761)
     shade(0,.015,0,1.88,1.241)
     for s in [-1,1]:
-        rod(Vector3(.472*s,.0,.213),Vector3(.064*s,2.11,0),.034,OAK)
+        rod(Vector3(.472*s,.0,.109),Vector3(.064*s,2.11,-.043),.034,OAK)
     rod(Vector3(0,.0,-.398),Vector3(0,1.96,0),.039,NUT)
     panel(0,1.334,.085,1.234,1.11,.071,NUT)
     panel(0,.815,.176,1.306,.056,.224,OAK)
     if blueprint:
-        box(0,1.334,.127,1.15,.99,.015,"244465")
-        var line := "bbdded"
-        for j in 3:
-            var y := 1.048+j*.215
-            box(0,y,.143,.857,.008,.006,line)
-            box(0,y+.019,.143,.862,.005,.006,line)
-            for i in range(-3,4):
-                box(i*.114,y+.106,.14,.066,.117,.009,line)
-                box(i*.114,y+.106,.148,.051,.103,.009,"244465")
-                box(i*.114,y+.106,.155,.004,.103,.003,line)
-        for s in [-1,1]:
-            rod(Vector3(0,1.735,.151),Vector3(.469*s,1.638,.151),.007,line,"stem")
-            box(.417*s,1.341,.143,.011,.595,.006,line)
-        box(0,1.638,.143,.92,.009,.006,line)
-        inscription("F A C H A D A    ·    I",0,.949,.16,.051)
+        box(0,1.334,.127,1.15,.99,.015,"1f2c2a")
+        document(1,Vector3(-.16,1.331,.143),.754,Basis.IDENTITY)
+        document(0,Vector3(.381,1.506,.145),.288,Basis(Vector3.BACK,-.071))
+        document(3,Vector3(.345,1.127,.148),.322,Basis(Vector3.BACK,.066))
+        for x in [-.48,.14,.38]:
+            ball(x,1.77 if x<.3 else 1.643,.156,.024,.024,.015,GOLD,"knob")
         for i in 3:
             var from := Vector3(.676+.056*i,.02,.079)
             rod(from,from+Vector3(-.116,1.03+i*.114,0),.032,PAPER)
@@ -108,11 +106,9 @@ func _easel(blueprint: bool):
             for j in 2:
                 var x := (i-1)*.342
                 var y := 1.139+j*.402
-                box(x,y,.142,.259,.331,.008,PAPER)
-                for k in 6:
-                    box(x,y-.12+.026*k,.153,.136+.021*(k%3),.008,.007,"6c5033")
-                box(x,y+.097,.153,.21,.08,.007,"b39469")
-                ball(x,y+.138,.167,.027,.027,.026,"762817")
+                document([2,0,3,5,4,1][i*2+j],Vector3(x,y,.155),.288,
+                         Basis(Vector3.BACK,.103*sin(17*i+12*j)))
+                ball(x,y+.138,.167,.027,.027,.026,"762817","knob")
         for i in 2:
             rod(Vector3((i-1)*.342,1.28,.175),Vector3(i*.342,1.668,.175),.004,"922b1c","stem")
 

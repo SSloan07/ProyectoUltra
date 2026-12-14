@@ -12,6 +12,7 @@ const ARCHIVE := ["ORDEN DEL DÍA","CASOS EN ESTUDIO","PLANOS","TALLER",
 const EXIT := Vector3(0,1.48,DEPTH*.5-.39)
 const CLOCK := Vector3(0,2.946,-DEPTH*.5+.21)
 const BOARD := Vector3(WIDTH*.5-.25,2.103,0)
+const SUN := Vector3(-16.4,-106.,0)
 var actors := {}
 var positions := []
 var ceiling_fan := Node3D.new()
@@ -24,14 +25,24 @@ var air_time := 0.0
 
 
 func build(index: int, crew: Array):
+    layout(index,crew.size())
+    _team(crew)
+    _air()
+    bake()
+
+
+func layout(index: int, count: int):
     room = index
     rng.seed = 1925 + index
     _shell()
     _lights()
     _furnish()
-    _team(crew)
-    _air()
-    bake()
+    _places(count)
+
+
+static func slope() -> Vector2:
+    var ray := -Basis.from_euler(SUN*PI/180.).z
+    return -Vector2(ray.y,ray.z)/ray.x
 
 
 func _air():
@@ -39,8 +50,8 @@ func _air():
     for center in [-2.76,0.0,2.76]:
         for i in 53:
             var x := rng.randf_range(-4.77,.71)
-            var y := rng.randf_range(1.22,3.1)-.393*(x+5.2)
-            var z := rng.randf_range(-.91,.91)+float(center)+.306*(x+5.2)
+            var y := rng.randf_range(1.22,3.1)-slope().x*(x+5.2)
+            var z := rng.randf_range(-.91,.91)+float(center)-slope().y*(x+5.2)
             var size := rng.randf_range(.006,.018)
             if y>.16 and z<3.67:
                 piece("dust",Vector3(x,y,z),Vector3(size,size,1),"ffe5aaa1")
@@ -49,7 +60,7 @@ func _air():
 func _shell():
     piece("floor",Vector3.ZERO,Vector3(WIDTH,1,DEPTH),"ba855f")
     piece("rug",Vector3(0,.006,.0),Vector3(3.29,1,6.47),"f7deb9")
-    box(0,HEIGHT+.06,0,WIDTH,.12,DEPTH,"bead8d")
+    panel(0,HEIGHT+.06,0,WIDTH,.12,DEPTH,"b5ab95","ceiling")
     for x in [-3.68,-1.78,1.78,3.68]:
         panel(x,HEIGHT-.059,0,.156,.14,DEPTH,NUT)
         box(x,HEIGHT-.136,0,.048,.017,DEPTH,GOLD)
@@ -66,6 +77,7 @@ func _shell():
         if i == 1:
             for window in [-2.76,0,2.76]:
                 _window(window)
+                radiator(window)
         if i == 2:
             _door()
         if i == 3:
@@ -128,12 +140,7 @@ func _window(x):
 func _curtain(side: int):
     var cloth := SurfaceTool.new()
     cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var velvet := StandardMaterial3D.new()
-    velvet.vertex_color_use_as_albedo = true
-    velvet.vertex_color_is_srgb = true
-    velvet.roughness = .98
-    velvet.cull_mode = BaseMaterial3D.CULL_DISABLED
-    cloth.set_material(velvet)
+    cloth.set_material(_material("plush"))
     # Cada pliegue se estrecha en la abrazadera y cae libre hasta el dobladillo.
     const SEGMENTS := 40
     const ROWS := 20
@@ -146,7 +153,7 @@ func _curtain(side: int):
             var x := side*(1.368-width*(1.-u))
             var y := 3.381-3.045*v+.026*v*wave
             var z := .233+width*.084*wave+.064*(1.-u)
-            cloth.set_color(Color("742d24")*(.81+.18*wave))
+            cloth.set_color(Color("6b342c")*(.80+.19*wave))
             cloth.add_vertex(Vector3(x,y,z))
             if i==0 or j==0: continue
             var n := j*(SEGMENTS+1)+i
@@ -166,34 +173,22 @@ func _curtain(side: int):
 
 
 func _skyline():
-    # Los edificios están fuera de la sala. Sus distancias dan paralaje al paseo.
-    for layer in 3:
-        var facade = ["989689","b5b1a0","c7c2ad"][layer]
-        for i in 16:
-            var height := rng.randf_range(-.35,1.69)+layer*1.31
-            var x := -10.4-layer*5.8
-            var z := (i-7.5)*3.14
-            panel(x,height-4,z,2.9,8.0,3.118,facade,"sky")
-            panel(x,height,z,3,.14,3.147,facade,"sky")
-            for k in 5:
-                for j in 3:
-                    panel(x+1.46,height-.52-j*.79,z+(k-2)*.6,.04,.429,.298,
-                        "d1b18a" if rng.randf()<.11 else ["696c69","96998e","adb0a6"][layer],"sky")
-            if rng.randf()<.51:
-                panel(x,height+.56,z+.66,.324,1.28,.403,facade,"sky")
-            if rng.randf()<.23:
-                panel(x,height+1.11,z-.81,.584,2.32,.56,facade,"sky")
+    # Un cristal por vano en una sola llamada, detrás de la carpintería.
+    for z in [-2.76,0.,2.76]:
+        piece("sky",Vector3(-5.226,2.24,z),Vector3(2.38,2.44,1.),Color.WHITE,
+              Basis(Vector3.UP,PI*.5))
 
 
 func _nameplate():
     panel(0,2.02,.103,3.50,.674,.139,EDGE)
     panel(0,2.02,.18,3.399,.579,.025,GOLD,"metal")
-    box(0,2.02,.195,3.356,.534,.017,"112e2b")
+    panel(0,2.02,.195,3.356,.534,.017,"18362e","leather")
     for s in [-1,1]:
         box(0,2.02+s*.234,.209,3.304,.007,.008,"dba657")
         piece("metal",Vector3(s*1.498,2.02,.209),Vector3(.078,.078,.018),GOLD,Basis(Vector3.BACK,PI*.25))
     var size := .201 if room!=4 else .17
-    label = inscription(NAMES[room],0,2.02,.219,size,"f9dba0")
+    label = inscription(NAMES[room],0,2.02,.219,size,"d5bc83")
+    label.shaded = false
     for s in [-1,1]:
         _sconce(1.986*s,2.098)
 
@@ -202,17 +197,25 @@ func _sconce(x,y):
     brass(x,y,.108,.081,.31,"83552b")
     rod(Vector3(x,y-.11,.088),Vector3(x,y-.11,.317),.019,GOLD,"brass")
     brass(x,y-.088,.316,.103,.09)
-    ball(x,y+.06,.316,.24,.346,.24,"ffdda0","opal")
-    halo(x,y+.06,.316,1.26)
-    brass(x,y+.218,.316,.056,.026)
-    bulb(x,y+.056,.422,"ffbf6b",.92,1.86)
+    piece("globe",Vector3(x,y+.066,.316),Vector3(.244,.357,.244),"ffffff",
+          Basis(Vector3.RIGHT,PI))
+    halo(x,y+.06,.316,1.17,"ffc5706c")
+    brass(x,y+.235,.316,.041,.026)
+    piece("ring",Vector3(x,y+.092,.316),Vector3(.128,.095,.128),GOLD)
+    bulb(x,y+.056,.422,1.34,2.18)
 
 
 func _clock():
     var center := Vector3(0,2.946,.188)
-    rod(center-Vector3.BACK*.153,center,.435,EDGE)
+    rod(center-Vector3.BACK*.153,center,.435,EDGE,"turned")
     piece("ring",center,Vector3.ONE*.424,GOLD,Basis(Vector3.RIGHT,PI/2))
-    rod(center,center+Vector3.BACK*.019,.387,"f3dfb7")
+    rod(center,center+Vector3.BACK*.019,.387,"f3dfb7","turned")
+    for i in 60:
+        var a := TAU*i/60.
+        piece("metal",center+Vector3(sin(a)*.361,cos(a)*.361,.024),
+              Vector3(.008,.037 if i%5==0 else .016,.003),BLACK,Basis(Vector3.BACK,-a))
+    inscription("U L T R A",0,center.y+.164,.216,.04,"604124")
+    ball(0,center.y,.258,.041,.041,.028,GOLD,"knob")
     var roman := ["XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"]
     for i in 12:
         var a := i*TAU/12.0
@@ -264,24 +267,29 @@ func _notice_board():
     panel(0,2.103,.147,3.663,1.94,.153,NUT)
     box(0,2.103,.231,3.486,1.794,.032,"274039")
     inscription(ARCHIVE[room],0,2.741,.27,.138)
-    for i in 7:
-        var x := (i-3)*.439
-        var y := 1.973+rng.randf_range(-.146,.125)
-        box(x,y,.257,.335,.575,.012,["d2b787","ecd29b","e9dbb7"][i%3])
-        ball(x,y+.233,.274,.036,.036,.022,"923a25")
-        for k in 7:
-            box(x,y+.134-k*.046,.265,.165+.037*(k%3),.006,.006,"72644a")
+    # Papeles superpuestos, planos y recortes. Solo atrezo, sin datos del proyecto.
+    for i in 10:
+        var top := i < 5
+        var x := (i%5-2)*.617+rng.randf_range(-.045,.045)
+        var y := (2.26 if top else 1.66)+rng.randf_range(-.054,.054)
+        var size := rng.randf_range(.354,.526)
+        var roll := rng.randf_range(-.13,.13)
+        var axis := Basis(Vector3.BACK,roll)
+        var position := Vector3(x,y,.258+.002*i)
+        document(([2,0,1,3,4,5,4,0,2,1][i]+room)%6,position,size,axis)
+        var pin := position+axis*Vector3(0,.54*size,.009)
+        ball(pin.x,pin.y,pin.z,.024,.024,.018,"8d3627" if i%2 else GOLD,"knob")
     for x in [-1.07,1.07]:
         rod(Vector3(x,3.018,.212),Vector3(x,3.08,.553),.019,GOLD,"brass")
         rod(Vector3(x-.326,3.063,.553),Vector3(x+.326,3.063,.553),.064,GOLD,"brass")
-        bulb(x,2.887,.54,"ffbe6d",.48,1.45)
+        bulb(x,2.887,.54,.69,1.62)
 
 
 func _lights():
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-21,-107,0)
-    sun.light_color = Color("ffdfb5")
-    sun.light_energy = 1.61
+    sun.rotation_degrees = SUN
+    sun.light_color = Color("ffe9cb")
+    sun.light_energy = 1.93
     sun.shadow_enabled = true
     sun.shadow_opacity = .95
     sun.shadow_bias = .031
@@ -291,23 +299,27 @@ func _lights():
     add_child(sun)
     # Relleno frontal suave para que se lean los gestos a contraluz.
     var fill := DirectionalLight3D.new()
-    fill.rotation_degrees = Vector3(-29,24,0)
-    fill.light_color = Color("ffe8ce")
-    fill.light_energy = .32
+    fill.rotation_degrees = Vector3(-31,-53,0)
+    fill.light_color = Color("c2e5ff")
+    fill.light_energy = .29
     add_child(fill)
     for x in [-2.97,2.97]:
         for z in [-2.36,2.36]:
             brass(x,3.452,z,.018,.774)
             brass(x,3.732,z,.144,.097)
-            brass(x,3.089,z,.139,.131)
-            ball(x,2.965,z,.426,.398,.426,"ffe3aa","opal")
-            halo(x,2.965,z,2.04,"ffcb7360")
-            piece("ring",Vector3(x,2.976,z),Vector3(.223,.148,.223),GOLD)
+            brass(x,3.203,z,.102,.105,"966133")
+            brass(x,3.148,z,.129,.018)
+            ball(x,2.965,z,.465,.415,.465,"ffffff","globe")
+            halo(x,2.925,z,1.84,"ffc67a63")
+            bulb(x,2.965,z,.89,2.64)
+            piece("ring",Vector3(x,2.928,z),Vector3(.242,.137,.242),GOLD)
+            piece("ring",Vector3(x,2.842,z),Vector3(.206,.107,.206),GOLD)
             brass(x,2.756,z,.038,.066)
     brass(0,3.588,0,.031,.501)
     brass(0,3.359,0,.127,.153)
-    ball(0,3.189,0,.256,.272,.256,"ffeac0","opal")
+    ball(0,3.189,0,.256,.272,.256,"ffffff","globe")
     halo(0,3.189,0,1.53,"ffce805c")
+    bulb(0,3.17,0,.92,2.84)
     add_child(ceiling_fan)
     ceiling_fan.position.y = 3.358
     for i in 4:
@@ -347,7 +359,7 @@ func _meeting_table():
         stationery(.746*i,.812,.671)
 
 
-func _team(crew):
+func _places(count: int):
     var side := -1 if room in [1,3,5] else 1
     var first := Vector3(-.89*side,0,.618) if room!=6 else Vector3(-.978,0,1.49)
     var stagger := .31*sin(room*2.91)
@@ -361,10 +373,13 @@ func _team(crew):
     if room==6:
         _meeting_table()
         positions[2] = [Vector3(1.663,0,-1.194),-.642,false]
-    for i in range(1,mini(crew.size(),positions.size())):
+    for i in range(1,mini(count,positions.size())):
         if positions[i][2]:
             var pos: Vector3 = positions[i][0]
             desk(pos.x,pos.z,positions[i][1],room+i-1)
+
+
+func _team(crew):
     for i in mini(crew.size(),positions.size()):
         var person = preload("res://actor.gd").new()
         var spec = crew[i]

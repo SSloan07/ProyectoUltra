@@ -1,14 +1,11 @@
 extends Node3D
 ## Maqueta en metros. Se agrupan los muebles por geometría para WebGL.
 
-const OAK = "75472d"
-const WALNUT = "48271d"
+const OAK = "63412b"
+const WALNUT = "412821"
 const EBONY = "291b1a"
-const BRASS = "dfa965"
+const BRASS = "ba8d56"
 const VELLUM = "f4dca2"
-const BOOKS = ["934732","91513a","365355","bea269","455e51","695245","c19363"]
-const SKINS = ["d99769","a76648","e9ad7a","8d5137"]
-const SUITS = ["334043","6c3740","51483a","3e505c","8e5b38","e4cd9d"]
 const WALLS = ["22534a","633d37","345367","31564b","39565d","604432"]
 const RUGS = ["84382c","29505c","954e39","364755","794332","22514c"]
 var poses := {}
@@ -16,7 +13,7 @@ var frame := Transform3D.IDENTITY
 var rng := RandomNumberGenerator.new()
 
 
-func piece(kind: String, center: Vector3, size: Vector3, color: String, basis = Basis.IDENTITY):
+func piece(kind: String, center: Vector3, size: Vector3, color, basis = Basis.IDENTITY):
     if not poses.has(kind):
         poses[kind] = []
     poses[kind].append([frame * Transform3D(basis * Basis.from_scale(size), center), Color(color)])
@@ -27,7 +24,7 @@ func block(x, y, z, w, h, d, color, yaw = 0.0):
 
 
 func disc(x,y,z,r,h,color):
-    piece("disc", Vector3(x,y,z), Vector3(r,h,r), color)
+    piece("table" if r>.35 else "disc", Vector3(x,y,z), Vector3(r,h,r), color)
 
 
 func oval(x,y,z,w,h,d,color):
@@ -40,31 +37,69 @@ func rod(start: Vector3, end: Vector3, radius, color):
     piece("disc",(start+end)*.5, Vector3(radius,delta.length(),radius),color,basis)
 
 
+func shadow(x,z,w,d):
+    piece("shadow",Vector3(x,.036,z),Vector3(w,1,d),"1c0e0bd5")
+
+
+func _surface(kind: String) -> Material:
+    if kind in ["shadow","books","wood","wall"]:
+        var layer := ShaderMaterial.new()
+        if kind=="shadow":
+            layer.shader = preload("res://interior/shade.gdshader")
+        elif kind=="books":
+            layer.shader = preload("res://interior/print.gdshader")
+            layer.set_shader_parameter("library", true)
+            layer.set_shader_parameter("atlas", preload("res://interior/books.png"))
+        else:
+            layer.shader = preload("res://interior/wood.gdshader") if kind=="wood" else preload("res://interior/paper.gdshader")
+            layer.set_shader_parameter("surfaces", preload("res://interior/materials.png"))
+        return layer
+    var material = StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.vertex_color_is_srgb = true
+    material.roughness = .8
+    match kind:
+        "panorama":
+            material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            material.albedo_texture = preload("res://interior/city.png")
+        "floor":
+            material.albedo_texture = preload("res://interior/herringbone_parquet.jpg")
+            material.uv1_scale = Vector3(2,2,1)
+            material.roughness = .47
+        "rug":
+            material.albedo_texture = preload("res://interior/DP220794.jpg")
+            material.uv1_scale = Vector3(.883,.91,1)
+            material.uv1_offset = Vector3(.068,.049,0)
+        "light": material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    return material
+
+
 func bake():
     for kind in poses:
         var mesh
         match kind:
-            "box", "light":
+            "box", "light", "wall", "wood":
                 mesh = BoxMesh.new()
-            "disc":
+            "books", "panorama":
+                mesh = QuadMesh.new()
+            "floor", "rug", "shadow":
+                mesh = PlaneMesh.new()
+                mesh.size = Vector2.ONE
+            "disc", "table":
                 mesh = CylinderMesh.new()
                 mesh.top_radius = 1
                 mesh.bottom_radius = 1
                 mesh.height = 1
-                mesh.radial_segments = 16
+                mesh.radial_segments = 32 if kind=="table" else 9
                 mesh.rings = 0
             "sphere":
                 mesh = SphereMesh.new()
-                mesh.radial_segments = 12
-                mesh.rings = 7
-        var material = StandardMaterial3D.new()
-        material.vertex_color_use_as_albedo = true
-        material.vertex_color_is_srgb = true
-        material.roughness = .9
-        material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-        if kind == "light":
-            material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-        mesh.material = material
+                mesh.radial_segments = 9
+                mesh.rings = 5
+            _:
+                mesh = load("res://cast/%s.res" % kind)
+        if mesh is PrimitiveMesh:
+            mesh.material = _surface(kind)
         var batch = MultiMesh.new()
         batch.transform_format = MultiMesh.TRANSFORM_3D
         batch.use_colors = true
@@ -76,6 +111,10 @@ func bake():
             batch.set_instance_color(i, pose[1])
         var model = MultiMeshInstance3D.new()
         model.multimesh = batch
+        if mesh is ArrayMesh:
+            model.material_override = _surface(kind)
+        if kind in ["light","floor","rug","shadow","panorama","books"]:
+            model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(model)
     poses.clear()
 
@@ -94,18 +133,16 @@ func build(centers):
 func room(i):
     block(0,-.18,0,6.48,.26,5.35,WALNUT)
     block(0,-.068,0,6.51,.024,5.38,BRASS)
-    for a in 26:
-        for b in 4:
-            block(-3.125+a*.25,-.043,-1.95+b*1.3,.248,.05,1.293,
-                ["936246","a16a47","a67852","9b6444"][rng.randi_range(0,3)])
-    block(0,.012,0,5.12,.016,3.97,RUGS[i])
+    piece("floor",Vector3(0,-.019,0),Vector3(6.48,1,5.35),"dda477")
+    piece("rug",Vector3(0,.017,0),Vector3(5.12,1,3.97),Color(RUGS[i]).lerp(Color("ffe4b8"),.54))
+    shadow(0,-2.31,8.3,1.474)
     for s in [-1,1]:
         block(2.46*s,.023,0,.034,.012,3.79,BRASS)
         block(0,.023,1.89*s,4.94,.012,.034,BRASS)
         for t in [-1,1]:
             block(2.24*s,.024,1.67*t,.22,.014,.22,BRASS, PI*.25)
             block(2.24*s,.032,1.67*t,.14,.012,.14,RUGS[i], PI*.25)
-    block(0,1.35,-2.57,6.45,2.7,.14,WALLS[i])
+    piece("wall",Vector3(0,1.35,-2.57),Vector3(6.45,2.7,.14),WALLS[i])
     block(0,.39,-2.46,6.42,.78,.1,WALNUT)
     for y in [.13,.76,2.56,2.71]:
         block(0,y,-2.5,6.5,.095,.32,OAK)
@@ -136,7 +173,7 @@ func room(i):
                     block(x+dx,1.08+h*.5,-2.23,.016,h,.02,VELLUM)
                 block(x,1.08+h,-2.23,.23,.016,.02,VELLUM)
     else:
-        piece("light",Vector3(0,1.65,-2.39),Vector3(2.82,1.61,.075),"8ba9b1")
+        piece("panorama",Vector3(0,1.65,-2.36),Vector3(2.82,1.61,1),"d5efff")
         for x in [-1.4,-.7,0,.7,1.4]:
             block(x,1.65,-2.31,.055,1.66,.07,EBONY)
         for y in [1.45,2.06]:
@@ -144,6 +181,7 @@ func room(i):
         block(0,.85,-2.34,2.99,.11,.29,OAK)
     match i:
         0:
+            shadow(0,0,3.88,3.88)
             disc(0,.38,0,.43,.76,WALNUT)
             for details in [[.78,1.27,.12,OAK],[.846,1.23,.016,BRASS],[.86,1.17,.015,"21463e"]]:
                 disc(0,details[0],0,details[1],details[2],details[3])
@@ -197,7 +235,8 @@ func room(i):
 
 
 func cabinet(x, files):
-    block(x,1.15,-2.22,1.31,2.3,.46,WALNUT)
+    piece("wood",Vector3(x,1.15,-2.22),Vector3(1.31,2.3,.46),WALNUT)
+    shadow(x,-2.02,2.04,1.24)
     for row in 5:
         var y = .12+row*.426
         block(x,y,-2.2,1.4,.058,.56,OAK)
@@ -206,16 +245,14 @@ func cabinet(x, files):
                 block(x+col*.42,y+.21,-1.94,.39,.36,.11,OAK)
                 block(x+col*.42,y+.21,-1.87,.13,.065,.03,BRASS)
         else:
-            for n in 10:
-                var h = rng.randf_range(.24,.37)
-                var bx = x-.54+n*.12
-                block(bx,y+.03+h/2,-1.97,.115,h,.22,BOOKS[rng.randi_range(0,BOOKS.size()-1)])
-                block(bx,y+.08,-1.855,.099,.018,.014,BRASS)
+            var strip := Color((row%4+.5)*.25,1. if x>0 else 0.,1.)
+            piece("books",Vector3(x,y+.212,-1.929),Vector3(1.24,.375,1),strip)
     block(x,2.31,-2.2,1.42,.09,.57,OAK)
 
 
 func desk(x,z,w,d):
-    block(x,.75,z,w,.105,d,OAK)
+    shadow(x,z,w*1.44,d*1.82)
+    piece("wood",Vector3(x,.75,z),Vector3(w,.105,d),OAK)
     block(x,.69,z,w-.04,.025,d-.04,BRASS)
     for i in [-1,1]:
         for j in [-1,1]:
@@ -286,42 +323,15 @@ func plant(x,z):
 
 
 func person(x,z,yaw,id,seated):
+    shadow(x,z,1.11,1.09 if seated else .74)
     var old = frame
     frame = frame * Transform3D(Basis(Vector3.UP,yaw),Vector3(x,.03,z))
-    var skin = SKINS[id%4]
-    var suit = SUITS[id%6]
-    var hair = [EBONY,"41231a","bc8148","271617"][id%4]
-    var hip = .53 if seated else .91
     if seated:
         block(0,.43,0,.51,.081,.46,OAK)
         block(0,.735,-.23,.51,.57,.086,"263932")
         for s in [-1,1]:
             for t in [-1,1]:
                 block(.202*s,.209,.18*t,.044,.418,.044,WALNUT)
-    for s in [-1,1]:
-        var a = Vector3(.102*s, hip,0)
-        var b = Vector3(.116*s,.46,.374 if seated else -.023*s)
-        var c = Vector3(b.x,.089,b.z+.033)
-        rod(a,b,.088,"30282a")
-        oval(b.x,b.y,b.z,.162,.161,.161,"30282a")
-        rod(b,c,.069,"30282a")
-        oval(c.x,.054,c.z+.076,.143,.11,.274,EBONY)
-        var shoulder = Vector3(.204*s,hip+.407,.051)
-        var elbow = Vector3(.247*s,hip+(.215 if seated else .164),.167)
-        var hand = Vector3(.171*s,hip+(.34 if seated else .26),.451 if seated else .376)
-        rod(shoulder,elbow,.076,suit)
-        oval(elbow.x,elbow.y,elbow.z,.148,.148,.148,suit)
-        rod(elbow,hand,.061,suit)
-        oval(hand.x,hand.y,hand.z,.112,.121,.135,skin)
-    oval(0,hip+.232,.023,.456,.62,.311,suit)
-    oval(0,hip+.395,.031,.525,.22,.303,suit)
-    oval(0,hip+.419,.141,.189,.19,.096,VELLUM)
-    block(0,hip+.346,.183,.044,.207,.028,"632e21")
-    disc(0,hip+.533,.06,.071,.143,skin)
-    oval(0,hip+.678,.089,.239,.293,.254,skin)
-    oval(0,hip+.712,.049,.279,.259,.274,hair)
-    oval(0,hip+.779,.117,.261,.143,.165,hair)
-    oval(0,hip+.655,.216,.04,.056,.049,skin)
-    if id%2:
-        oval(0,hip+.686,-.055,.197,.196,.157,hair)
+    var index: int = id%4 + (0 if seated else 4)
+    piece("mini%d" % index, Vector3.ZERO, Vector3.ONE, Color.WHITE)
     frame = old

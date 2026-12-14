@@ -4,10 +4,32 @@ const statusPanel = document.querySelector("#status");
 const rooms = new Map();
 const objects = new Set(["board","clock"]);
 let receive;
-let active = "";
+let active = null;
 let crew = new Set();
 const canvas = document.querySelector("#canvas");
 const mapLabel = canvas.getAttribute("aria-label");
+// El texto y los menús son HTML. Limitar también el búfer de presentación
+// evita ampliar la escena a 4x los píxeles visibles en pantallas HiDPI.
+const budgets = {auto: 1360000, save: 480000, detail: 2400000};
+let quality = "auto";
+let scale = 1;
+function resizeCanvas() {
+    const width = window.innerWidth, height = window.innerHeight;
+    if (!width || !height) return;
+    const density = quality === "detail" ? window.devicePixelRatio || 1 : 1;
+    const ratio = Math.min(density, Math.sqrt(budgets[quality] / (width * height)));
+    // Un lienzo pequeño ya cuesta menos que el umbral de ahorro. Mantener
+    // la definición de los rostros en teléfonos y al abrir la conversación.
+    const adaptive = quality === "auto"
+        ? Math.min(1, Math.max(scale, Math.sqrt(budgets.save / (width * height)) / ratio))
+        : 1;
+    const w = Math.max(1, Math.round(width * ratio * adaptive));
+    const h = Math.max(1, Math.round(height * ratio * adaptive));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
 const post = data => {
     if (parent !== window) parent.postMessage(data, location.origin);
 };
@@ -45,6 +67,14 @@ window.office = {
     inspect(object) {
         if (objects.has(object)) post({type: "ultra-inspect", object});
     },
+    video(fps, width, height) {
+        if (crew.size) post({type: "ultra-video", fps, width, height});
+    },
+    resolution(factor) {
+        if (factor === scale || !Number.isFinite(factor) || factor < .69 || factor > 1) return;
+        scale = factor;
+        resizeCanvas();
+    },
     leave() { post({type: "ultra-exit"}); },
     ready(callback) {
         receive = callback;
@@ -53,6 +83,7 @@ window.office = {
         });
         statusPanel.remove();
         if (parent !== window) parent.postMessage({type: "ultra-ready"}, location.origin);
+        else requestAnimationFrame(() => receive("active", ""));
     }
 };
 window.addEventListener("message", event => {
@@ -60,10 +91,15 @@ window.addEventListener("message", event => {
     if (!receive || event.origin !== location.origin || event.source !== parent || !message) return;
     if (message.type === "ultra-visit") {
         if ((!rooms.has(message.id) && message.id !== "direccion") ||
+            (message.quality !== undefined && (typeof message.quality !== "string" ||
+                !Object.hasOwn(budgets, message.quality))) ||
             !Array.isArray(message.crew) || !message.crew.length || message.crew.length > 6 ||
-            !message.crew.every(a => typeof a.role === "string" && Number.isInteger(a.model) &&
+            !message.crew.every(a => a && typeof a.role === "string" && Number.isInteger(a.model) &&
                 a.model >= 0 && a.model < 34)) return;
         const entered = document.body.dataset.room !== message.id;
+        if (quality !== (message.quality ?? "auto")) scale = 1;
+        quality = message.quality ?? "auto";
+        resizeCanvas();
         if (entered) document.body.classList.remove("conversation");
         document.body.dataset.room = message.id;
         canvas.setAttribute("aria-label", "Oficina 3D. Muévete con WASD, arrastra para mirar y pulsa E para hablar.");
@@ -91,6 +127,9 @@ window.addEventListener("message", event => {
     if (message.type !== "ultra-active" || !(message.room === "" || rooms.has(message.room))) return;
     if (crew.size) {
         receive("map", "");
+        quality = "auto";
+        scale = 1;
+        resizeCanvas();
         crew.clear();
         document.body.classList.remove("conversation");
         delete document.body.dataset.room;

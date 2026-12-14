@@ -7,6 +7,7 @@ const DEFAULT_PITCH = .85
 
 var camera := Camera3D.new()
 var miniature := Node3D.new()
+var atelier: Node3D
 var visit: Node3D
 var centers: Array[Vector3] = []
 var marker := Node3D.new()
@@ -30,10 +31,9 @@ func _ready():
     OS.low_processor_usage_mode = true
     for i in 6:
         centers.append(Vector3((i%3-1)*6.96,0,(-1 if i<3 else 1)*2.94))
-    var atelier = preload("res://atelier.gd").new()
     add_child(miniature)
-    miniature.add_child(atelier)
-    atelier.build(centers)
+    if not OS.has_feature("web"):
+        _build_plan()
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
     camera.keep_aspect = Camera3D.KEEP_WIDTH
     camera.far = 100
@@ -41,17 +41,17 @@ func _ready():
     camera.make_current()
     var environment = Environment.new()
     environment.background_mode = Environment.BG_COLOR
-    environment.background_color = Color("0c1b1e")
+    environment.background_color = Color("0c181b")
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color("e1e8ff")
-    environment.ambient_light_energy = .52
+    environment.ambient_light_color = Color("b5d4e3")
+    environment.ambient_light_energy = .42
     camera.environment = environment
     var sun = DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-51,-32,0)
-    sun.light_color = Color("ffe2b1")
-    sun.light_energy = .68
+    sun.rotation_degrees = Vector3(-40,-56,0)
+    sun.light_color = Color("ffe0b6")
+    sun.light_energy = .62
     sun.shadow_enabled = true
-    sun.shadow_opacity = .76
+    sun.shadow_opacity = .85
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
     sun.directional_shadow_max_distance = 55
     miniature.add_child(sun)
@@ -76,6 +76,15 @@ func _ready():
         _place_camera()
         bridge.ready(callback)
     _place_camera()
+
+
+func _build_plan():
+    # El navegador puede entrar directamente en un despacho. Construir las
+    # seis salas en miniatura solo la primera vez que se pide el plano.
+    if atelier: return
+    atelier = preload("res://atelier.gd").new()
+    miniature.add_child(atelier)
+    atelier.build(centers)
 
 
 func _resized():
@@ -151,6 +160,7 @@ func _command(args):
         if args[0] == "map":
             visit.free()
             visit = null
+            _build_plan()
             miniature.visible = true
             camera.make_current()
             dirty = true
@@ -172,6 +182,7 @@ func _command(args):
                 bridge.select("")
         "select": _select(SLUGS.find(args[1]))
         "active":
+            _build_plan()
             active = SLUGS.find(args[1])
             marker.visible = active >= 0
             if marker.visible:

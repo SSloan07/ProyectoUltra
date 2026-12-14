@@ -18,6 +18,7 @@ La dirección predeterminada solo se abre en el equipo donde se ejecuta Ultra. P
 
 - **Oficina** abre seis salas ilustradas de los años veinte. Entra en un departamento para ver su equipo, encargos y actividad. Pulsa un rol para ver sus turnos. **Dirección** reúne los roles de coordinación.
 - **Recorrer en 3D** abre el despacho a pie. Camina con **WASD** o las flechas y arrastra para mirar. Haz clic en un personaje o apunta y pulsa **E**. **Equipo** da acceso directo a todos los presentes. El selector de sala incluye los seis departamentos y Dirección.
+- En el botón **?** puedes comprobar los FPS y la resolución de la escena. La [calidad gráfica](godot/README.md#calidad-gráfica) empieza en **Automática**. Elige **Ahorro** para reducir el consumo o **Detalle** para ver mejor las telas, las lámparas y los rostros de cerca.
 - **El reloj** muestra el balance de la semana. **El tablón** de la pared derecha reúne los encargos en los que participó la sala. **Plano** o **M** permiten pasar a la maqueta. **Inicio** devuelve la cámara a la entrada.
 - **Kanban** agrupa por estado y asigna cada encargo al departamento actual o al último que intervino. **Actividad** incluye todos los departamentos que participaron. Ambas vistas permiten filtrar.
 - **La campana** separa las decisiones pendientes de los bloqueos técnicos. Los indicadores semanales muestran la base de cada porcentaje al pulsarlos. **N/D** indica que faltan datos.
@@ -238,7 +239,7 @@ Desde la raíz del repositorio, ejecuta `python3 -m unittest discover -v`. La su
 
 ### Verificación de autonomía y permisos
 
-La ejecución integrada de la oficina web, las conversaciones y Notion con pantalla local registró 177 pruebas, con 175 aprobadas, 2 omitidas y cero fallos. Las dos omitidas requieren invocación explícita para comprobar la instalación local y Codex real. Sin una pantalla Tk se omiten además cinco pruebas gráficas. Ejecuta por separado `node tests/balance.test.cjs`, `node tests/dialogue.test.cjs` y la [prueba de Godot](godot/README.md#verificación).
+La ejecución integrada de la oficina web, las conversaciones y Notion con pantalla local registró 177 pruebas, con 175 aprobadas, 2 omitidas y cero fallos. Las dos omitidas requieren invocación explícita para comprobar la instalación local y Codex real. Sin una pantalla Tk se omiten además cinco pruebas gráficas. Ejecuta por separado `node --test tests/*.test.cjs` y la [prueba de Godot](godot/README.md#verificación).
 
 Para reproducir la verificación, ejecuta `python3 -B -m unittest discover -v` desde la raíz. La regresión `test_abandoned_running_job_requires_explicit_block_selection` comprueba que un trabajo interrumpido con varios bloqueos rechaza la reanudación sin `--task`, conserva el registro y libera únicamente el turno elegido con `--task` y `--note`.
 

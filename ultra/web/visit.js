@@ -4,6 +4,12 @@
 // el permiso de consulta permanecen en la página principal.
 const visit = (() => {
   let room='', ready=false, hint='', previous='', menu='', entered=false;
+  let quality='auto';
+  const presets={
+    auto:['Automática','Ajusta la resolución 3D según la fluidez del recorrido.'],
+    save:['Ahorro','Limita la escena a 30 FPS y reduce los efectos.'],
+    detail:['Detalle','Mantiene los efectos y prioriza la nitidez de la escena.']
+  };
   const frame=()=>document.querySelector('#plan');
   const send=message=>frame()?.contentWindow?.postMessage(message,location.origin);
   const control=(command,value='')=>send({type:'ultra-control',command,value});
@@ -27,7 +33,7 @@ const visit = (() => {
       return;
     }
     const crew=roster().map(t=>({role:t.role,model:people[t.role].model}));
-    send({type:'ultra-visit',id:room,crew,reduced:motion.matches,
+    send({type:'ultra-visit',id:room,crew,quality,reduced:motion.matches,
       active:online?byRole.get(activeIn(room)?.agent)?.role||'':''});
   }
   function mark(role){
@@ -85,7 +91,13 @@ const visit = (() => {
         <span>${text(people[t.role].name)}<small>${text(people[t.role].label)}${online&&people[t.role].active?' · En turno':''}</small></span>${chevron}</button>`).join('')+
         `<a href="#sala/${room}">Historial del equipo ${arrow}</a>`;
     } else {
-      list.innerHTML=`<div class="guide"><strong>Cómo recorrer la oficina</strong>
+      list.innerHTML=`<div class="guide"><div class="video-heading">
+        <strong>Calidad gráfica</strong><span id="video-stats"></span></div>
+        <div role="group" aria-label="Calidad gráfica" class="quality">
+          ${Object.entries(presets).map(([id,[title]])=>`<button data-quality="${id}" aria-pressed="${quality===id}">${title}</button>`).join('')}
+        </div>
+        <small id="quality-note" aria-live="polite">${presets[quality][1]}</small>
+        <strong>Cómo recorrer la oficina</strong>
         <p>Arrastra para mirar. Camina con WASD o con el mando táctil. Las flechas también permiten girar y avanzar.</p>
         <p>Toca a una persona o apunta y pulsa E. En Equipo puedes elegir a cualquiera.</p>
         <p>El reloj abre el balance semanal. El tablón de la pared derecha muestra los encargos de la sala.</p>
@@ -163,6 +175,12 @@ const visit = (() => {
       case 'ultra-ready': ready=true;sync();break;
       case 'ultra-room': selectMap(msg.room);break;
       case 'ultra-hint': if(room)mark(msg.role);break;
+      case 'ultra-video': {
+        const stats=$('#video-stats');
+        if(stats && menu==='help' && [msg.fps,msg.width,msg.height].every(n=>Number.isFinite(n)&&n>0&&n<65536))
+          stats.textContent=`${Math.round(msg.fps)} FPS · ${msg.width} × ${msg.height}`;
+        break;
+      }
       case 'ultra-entered':
         if(room===msg.room){entered=true;$('#walk').classList.remove('loading')}
         break;
@@ -186,6 +204,15 @@ const visit = (() => {
     if(!room || !frame())return;
     const target=event.target.closest('button,a');
     if(target?.dataset.menu){toggleMenu(target.dataset.menu);return}
+    const preset=target?.dataset.quality;
+    if(preset && Object.hasOwn(presets,preset)){
+      quality=preset;
+      document.querySelectorAll('#walk-menu [data-quality]').forEach(button=>
+        button.setAttribute('aria-pressed',String(button.dataset.quality===quality)));
+      $('#quality-note').textContent=presets[quality][1];
+      sync();
+      return;
+    }
     if(menu)hideMenu(!target);
     if(!target)return;
     if(target.dataset.person)dialogue.open(target.dataset.person);

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://interior/patina.gdshaderinc"
 uniform sampler2D weave : source_color, filter_linear_mipmap_anisotropic;
 uniform vec3 fabric : source_color;
 uniform bool blouse;
@@ -9,7 +10,9 @@ void fragment() {
     vec3 base = texture(weave,UV).rgb;
     float yarn = dot(base, vec3(.3,.52,.18));
     float collar = smoothstep(.46,.67,yarn);
-    vec3 wool = yarn * fabric * (blouse ? 2.25 : 4.45);
+    float twill = tweed(UV*vec2(12.,13.));
+    vec3 wool = yarn * fabric * (blouse ? 2.58 : 5.48);
+    wool *= mix(1.,twill,blouse ? .48 : .89);
     if (blouse) {
         // Conservar los bordes del motivo tejido y los botones de nácar.
         wool = mix(wool, fabric * .44, smoothstep(.025,.15,base.r-base.g));
@@ -22,8 +25,8 @@ void fragment() {
         wool = mix(wool,base,clamp(collar + abs(base.b-base.r)*4.0,0.0,1.0));
     }
     ALBEDO = wool;
-    SPECULAR = .24;
-    ROUGHNESS = .84;
-    RIM = .16;
+    SPECULAR = .29;
+    ROUGHNESS = .85-.14*twill;
+    RIM = .23;
     RIM_TINT = .45;
 }

@@ -23,6 +23,79 @@ func filing_cabinet(x,z,angle):
     for row in 5:
         for column in 4:
             _drawer((column-1.5)*.32,.196+row*.182,.254,.297,.166)
+    if x>4.:
+        _trays(-.33,1.10,.0)
+        if z>0.: _photo(.32,1.1,0.,.26)
+        else: stationery(.24,1.10,-.03)
+    elif x<0.:
+        _photo(-.41,1.10,0.,.19)
+        _trays(.31,1.10,.0)
+    else:
+        _trays(-.36,1.10,.0)
+        telephone(.25,1.10,.0)
+    frame = original
+
+
+func radiator(x):
+    var original := frame
+    frame *= at(x,0,0)
+    shade(0,.014,.267,2.21,.671)
+    for side in [-1,1]:
+        brass(.62*side,.12,.23,.039,.24,"363632")
+        brass(.62*side,.036,.23,.059,.054,"413e35")
+        brass(.833*side,.43,.23,.019,.529,"755236")
+    for y in [.189,.704]:
+        rod(Vector3(-.85,y,.23),Vector3(.85,y,.23),.041,"413c34","brass")
+    for i in range(-10,11):
+        brass(.072*i,.451,.232,.033,.553,"363632")
+        panel(.072*i,.451,.245,.026,.602,.122,"5b5649","metal")
+        for y in [.167,.733]:
+            ball(.072*i,y,.243,.067,.083,.139,"524e44","knob")
+    brass(.841,.793,.235,.017,.169,"996832")
+    piece("ring",Vector3(.841,.882,.235),Vector3(.068,.081,.068),"8a3426")
+    frame = original
+
+
+func _trays(x,y,z):
+    var original := frame
+    frame *= at(x,y,z,.05)
+    shade(0,.002,0,.71,.62)
+    for level in 3:
+        var h := .014+level*.073
+        panel(0,h,0,.365,.014,.28,NUT)
+        for side in [-1,1]:
+            panel(.177*side,h+.029,0,.012,.069,.28,OAK)
+        var top := h+.026
+        for j in range(3-level):
+            box(-.022+j*.013,top+j*.01,.026,.284,.011,.226,
+                ["b7966a","d7bf93","b9a27f"][j],.028-j*.033)
+        document(4,Vector3(-.022,top+.007+(2-level)*.01,.04),.209,
+                 Basis(Vector3.UP,1.46)*Basis(Vector3.RIGHT,-PI*.5))
+    frame = original
+
+
+func _photo(x,y,z,angle):
+    var original := frame
+    frame *= at(x,y,z,angle)
+    shade(0,.002,0,.334,.192)
+    panel(0,.118,0,.19,.236,.022,NUT)
+    panel(0,.118,.014,.18,.222,.006,GOLD,"metal")
+    box(0,.118,.019,.173,.215,.003,"f3e0c4")
+    document(3,Vector3(0,.118,.022),.151,Basis.IDENTITY)
+    rod(Vector3(0,.15,-.01),Vector3(0,.01,-.106),.009,NUT,"stem")
+    frame = original
+
+
+func _tea(x,y,z):
+    var original := frame
+    frame *= at(x,y,z,-.4)
+    shade(0,.003,0,.261,.261)
+    rod(Vector3(0,.004,0),Vector3(0,.013,0),.078,"d6c9a7")
+    rod(Vector3(0,.012,0),Vector3(0,.079,0),.046,"fff0cc")
+    rod(Vector3(0,.079,0),Vector3(0,.081,0),.042,"502b17")
+    piece("ring",Vector3(0,.081,0),Vector3(.047,.021,.047),GOLD)
+    piece("ring",Vector3(.05,.051,0),Vector3(.022,.048,.024),"fff1d2",
+        Basis(Vector3.RIGHT,PI*.5))
     frame = original
 
 
@@ -43,20 +116,9 @@ func library(x,z,angle,w := 1.68):
         var level := .74 + row*.365
         panel(0,level,.01,w-.08,.039,.37,OAK)
         if row == 6: break
-        var offset := -.5*w+.084
-        while offset < w*.5-.17:
-            var thick := rng.randf_range(.037,.084)
-            var tall := rng.randf_range(.216,.318)
-            var front := rng.randf_range(.125,.18)
-            var color = BOOKS[rng.randi_range(0,BOOKS.size()-1)]
-            if rng.randf() < .049:
-                offset += .098
-                continue
-            box(offset+thick*.5,level+.021+tall*.5,front-.105,thick,tall,.21,color)
-            box(offset+thick*.5,level+tall-.034,front+.002,thick*.8,.008,.005,GOLD)
-            if rng.randf() < .64:
-                box(offset+thick*.5,level+.072,front+.002,thick*.8,.004,.005,GOLD)
-            offset += thick+.003
+        var shelf := (row + int(absf(x*3)+absf(z*7)) + (3 if z<0 else 0))%4
+        piece("books", Vector3(0,level+.182,.147), Vector3(w-.145,.331,1.0),
+            Color((shelf+.5)*.25, float((row+int(x))%3==0),rng.randf_range(.70,.94)))
     for i in 3:
         panel(0,2.95+.043*i,0,w+.03*i,.05,.43+.022*i,OAK if i%2 else NUT)
     panel(0,.061,0,w+.04,.119,.42,EDGE)
@@ -71,8 +133,8 @@ func _chair():
         panel(s*.234,.74,-.223,.043,.68,.043,NUT)
         panel(s*.258,.67,-.008,.044,.044,.48,OAK)
         brass(.258*s,.56,.195,.018,.22)
-    box(0,.421,0,.545,.086,.50,LEATHER)
-    box(0,.764,-.223,.454,.48,.081,"5f2a1b")
+    panel(0,.421,0,.545,.086,.50,LEATHER,"leather")
+    panel(0,.764,-.223,.454,.48,.081,"5f2a1b","leather")
     for side in [-1,1]:
         ball(.237*side,1.078,-.223,.066,.084,.066,GOLD,"knob")
         for i in 6:
@@ -95,23 +157,21 @@ func banker(x,y,z):
         rod(Vector3(.147*s,.27,0),Vector3(.147*s,.345,0),.008,GOLD,"brass")
         ball(.145*s,.345,0,.033,.033,.033,GOLD,"knob")
     # Pantalla verde, difusor opal y tirador de cadena.
-    ball(0,.353,0,.293,.137,.188,"105837","glass")
-    panel(0,.324,0,.27,.058,.168,"117548","box")
-    ball(0,.296,0,.261,.037,.146,"ffedb2","opal")
+    ball(0,.356,0,.293,.122,.178,"ffffff","glass")
+    ball(0,.297,0,.269,.028,.159,"ffedb2","opal")
     rod(Vector3(.105,.319,0),Vector3(.105,.181,0),.002,GOLD,"stem")
     ball(.105,.177,0,.012,.018,.012,GOLD)
     shade(0,.003,.013,.89,.74,"ffbd4d60")
     halo(0,.272,0,.647,"ffb0574d")
-    bulb(0,.22,0,"ffcd7b",.53,.86)
+    bulb(0,.22,0,1.29,1.18)
     frame = original
 
 
 func stationery(x,y,z):
     for i in 3:
         box(x+.008*i,y+.005+i*.004,z,.217,.006,.275,PAPER,.06*i)
-    for i in 9:
-        box(x-.008,y+.016,z-.07+i*.014,.127-(i%3)*.013,.002,.002,"5a4c33",.12)
-    box(x+.046,y+.017,z+.096,.044,.002,.004,"863e28")
+    document(rng.randi_range(0,5),Vector3(x+.016,y+.017,z),.216,
+             Basis(Vector3.UP,.12)*Basis(Vector3.RIGHT,-PI*.5))
     var pen := Vector3(x-.124,y+.013,z+.02)
     rod(pen,pen+Vector3(-.046,0,.119),.006,BLACK,"stem")
     rod(pen,pen+Vector3(.005,0,-.016),.004,GOLD,"brass")
@@ -181,8 +241,15 @@ func desk(x,z,angle,variant,with_chair := true):
     panel(0,top-.048,.65,1.738,.011,.791,GOLD,"metal")
     panel(0,top-.022,.65,1.76,.044,.82,OAK)
     box(0,top+.003,.558,1.02,.005,.49,"bc8642")
-    box(0,top+.006,.558,1.01,.005,.48,"193e33")
+    panel(0,top+.006,.558,1.01,.005,.48,"193e33","leather")
     banker(-.619,top,.77)
+    if variant%3!=1:
+        _tea(.604,top,.376)
+    if variant%3==1:
+        _photo(.354,top+.009,.732,-.28)
+    elif variant%3==0:
+        document(2,Vector3(.342,top+.012,.598),.204,
+                 Basis(Vector3.UP,.183)*Basis(Vector3.RIGHT,-PI*.5))
     var base := frame
     frame *= at(0,top+.009,.478)
     if variant%3 == 0:

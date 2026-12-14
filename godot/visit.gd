@@ -17,6 +17,12 @@ var bridge
 var floorplan: Interior
 var camera := Camera3D.new()
 var softbox := OmniLight3D.new()
+var lens := ShaderMaterial.new()
+var quality := preload("res://quality.gd").new()
+var default_scale := 1.
+var default_limit := 40
+var approach := 0.
+var report_in := 0.
 var feet := Vector2(0,3.477)
 var yaw := 0.0
 var pitch := -.093
@@ -35,13 +41,16 @@ var scene_time := 0.0
 
 
 func _ready():
+    default_limit = Engine.max_fps
+    default_scale = get_viewport().scaling_3d_scale
+    get_viewport().size_changed.connect(_resize)
     add_child(camera)
     camera.near = .042
     camera.far = 60
     var env := Environment.new()
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color("d1dbef")
-    env.ambient_light_energy = .43
+    env.ambient_light_color = Color("a2c9e8")
+    env.ambient_light_energy = .27
     env.background_mode = Environment.BG_SKY
     var sky := Sky.new()
     var horizon := ProceduralSkyMaterial.new()
@@ -54,33 +63,70 @@ func _ready():
     env.sky = sky
     env.ambient_light_sky_contribution = 0
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-    env.fog_enabled = true
-    env.fog_light_color = Color("dfc19d")
-    env.fog_density = .002
+    var film := MeshInstance3D.new()
+    var screen := QuadMesh.new()
+    screen.size = Vector2(2.,2.)
+    lens.shader = preload("res://interior/lens.gdshader")
+    lens.set_shader_parameter("slope",Interior.slope())
+    lens.render_priority = -126
+    screen.material = lens
+    film.mesh = screen
+    film.extra_cull_margin = 30.
+    film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    camera.add_child(film)
     camera.environment = env
     # Relleno suave junto a la cámara para los rostros a contraluz. El alcance
     # evita iluminar la pared o los compañeros del fondo.
     camera.add_child(softbox)
-    softbox.position = Vector3(-.39,.34,-.42)
+    softbox.position = Vector3(-.54,.28,-.48)
     softbox.omni_range = 1.26
     softbox.omni_attenuation = .83
     softbox.light_color = Color("ffe6ce")
-    softbox.light_energy = .37
+    softbox.light_energy = .63
     softbox.light_specular = .43
     softbox.visible = false
+    _apply_quality()
+
+
+func _exit_tree():
+    get_viewport().scaling_3d_scale = default_scale
+    Engine.max_fps = default_limit
+
+
+func _resize():
+    quality.restart()
+    _apply_quality()
+    if not actor.is_empty(): _portrait()
+
+
+func _apply_quality():
+    var screen := get_viewport()
+    if bridge and OS.has_feature("web"):
+        # El lienzo CSS conserva su tamaño. Reducir directamente el búfer de
+        # WebGL evita otro escalado intermedio en cada fotograma.
+        screen.scaling_3d_scale = 1.
+        bridge.resolution(quality.factor())
+    else:
+        screen.scaling_3d_scale = quality.scale_for(screen.get_visible_rect().size)
+    lens.set_shader_parameter("economy",quality.economical())
+    Engine.max_fps = 30 if quality.mode=="save" else default_limit
 
 
 func enter(settings: Dictionary, pipe = null):
     if not settings.get("id","") in ROOMS:
         return
+    var first := room.is_empty()
     bridge = pipe
     reduced = settings.get("reduced",false)
+    if quality.select(settings.get("quality","auto")) or first: _apply_quality()
     if settings.id != room:
         room = settings.id
+        quality.restart()
         if floorplan:
             floorplan.free()
         floorplan = Interior.new()
         add_child(floorplan)
+        lens.set_shader_parameter("irradiance",load("res://interior/light/%s.res" % room))
         floorplan.build(ROOMS.find(room),settings.crew)
         obstacles.clear()
         for r in floorplan.obstacles:
@@ -92,10 +138,10 @@ func enter(settings: Dictionary, pipe = null):
 
 func reset():
     release()
-    feet = Vector2(0,3.477)
     var host: Vector3 = floorplan.positions[0][0]
-    yaw = -signf(host.x)*(.225 if room=="direccion" else .086)
-    pitch = -.093
+    feet = Vector2(0. if room=="direccion" else -.61*signf(host.x),3.477)
+    yaw = -signf(host.x)*(.225 if room=="direccion" else .299)
+    pitch = -.105
     phase = 0.0
     frozen = false
     dismiss()
@@ -117,6 +163,7 @@ func dismiss():
         person.talking = 0
     actor = ""
     softbox.visible = false
+    lens.set_shader_parameter("focus_distance",0.)
     release()
     _walk_view()
     _hint(_focus())
@@ -136,6 +183,7 @@ func talk(id: String, notify := true):
     if not actor.is_empty():
         floorplan.actors[actor].engaged = false
     actor = id
+    approach = 0. if reduced else 1.
     softbox.visible = true
     var person = floorplan.actors[id]
     person.engaged = true
@@ -149,12 +197,17 @@ func talk(id: String, notify := true):
 func _portrait():
     var person = floorplan.actors[actor]
     var eye: Vector3 = person.eyes
-    var side := .137 if person.number%3 else -.128
-    var front := 1.091 if person.seated else .955
-    var above := .087 if person.seated else .025
+    var side := (.293 if person.seated else .389)*(-1. if person.number%3==0 else 1.)
+    var ease := approach*approach
+    var front := (1.074 if person.seated else .886)+.153*ease
+    side += .046*signf(side)*ease
+    var above := .071 if person.seated else .008
+    var aspect := get_viewport().get_visible_rect().size.aspect()
+    var space := clampf((aspect-.94)*.105,0.,.08)*signf(side)
     camera.look_at_from_position(person.to_global(eye+Vector3(side,above,front)),
-        person.to_global(eye+Vector3(0,-.096,0)),Vector3.UP)
+        person.to_global(eye+Vector3(space,-.084,0)),Vector3.UP)
     camera.fov = 34.0
+    lens.set_shader_parameter("focus_distance",Vector2(front,side).length())
 
 
 func _walk_view():
@@ -190,6 +243,17 @@ func _process(dt):
     if not floorplan or not is_visible_in_tree(): return
     var delta := minf(dt,.084)
     scene_time += delta
+    if not frozen and quality.sample(dt): _apply_quality()
+    if bridge and frozen:
+        report_in -= dt
+        if report_in<=0.:
+            var screen := get_viewport()
+            var pixels := screen.get_visible_rect().size*screen.scaling_3d_scale
+            bridge.video(Engine.get_frames_per_second(),int(pixels.x),int(pixels.y))
+            report_in = 1.0
+    if not actor.is_empty() and approach>0.:
+        approach = 0. if reduced else maxf(0.,approach-delta/.34)
+        _portrait()
     if actor.is_empty() and not frozen:
         var rotate := float(keys.has(KEY_LEFT))-float(keys.has(KEY_RIGHT))
         var move := Vector2(float(keys.has(KEY_D))-float(keys.has(KEY_A)),
@@ -329,3 +393,4 @@ func command(action, arg):
         "pause":
             release()
             frozen = arg == "on"
+            report_in = 0.
