@@ -7,7 +7,7 @@ function durationLabel(minutes){
 
 // Solo una petición escrita por el usuario o el botón de Dirección abre el
 // borrador. Las respuestas del chat y las actualizaciones nunca se interpretan.
-function directorPanel(panel,speak){
+function directorPanel(panel,speak,previousMessage){
   const find=selector=>panel.querySelector(selector);
   const root=find('#mandate'),opener=find('#mandate-open');
   const states={running:'En curso',paused:'En pausa',completed:'Finalizado',failed:'Falló',blocked:'Detenido'};
@@ -24,7 +24,7 @@ function directorPanel(panel,speak){
   let page='',draft=null,confirmation=null,pending=false,lastState='';
   const live=()=>root.isConnected&&panel.open;
   const enabled=()=>online&&directorToken&&directorState;
-  const recognizes=value=>!!directorToken&&!!directorIntent(value);
+  const intentFor=value=>directorToken?directorIntent(value):null;
   const label=job=>job.stopping?'Pausando…':states[job.status];
   const action=(key,caption,primary=false)=>`<button type="button" data-order="${key}" class="${primary?'press':'plain'}">${caption}</button>`;
 
@@ -81,11 +81,11 @@ function directorPanel(panel,speak){
     else if(start&&!pending&&start.disabled)message('Cambió la oficina. Vuelve a revisar el encargo.');
     else if(pending)message(page==='edit'?'Preparando el encargo…':'Consultando a Dirección…');
   }
-  function edit(){
+  function edit(copied=false){
     confirmation=null;
     show('edit','¿Qué quieres que consiga?',`
       <form id="mandate-editor">
-        <label for="objective">Objetivo del encargo</label>
+        <label for="objective">${copied?'Objetivo · revisa tu mensaje':'Objetivo del encargo'}</label>
         <textarea id="objective" rows="4" required maxlength="1200" autocomplete="off" placeholder="Corrige el carrito y verifica que pasen las pruebas."></textarea>
         <div class="order-limits">
           <label>Plazo en minutos<input name="minutes" type="number" inputmode="numeric" required min="1" max="1440"></label>
@@ -187,16 +187,21 @@ function directorPanel(panel,speak){
       status();
       return;
     }
-    draft={...directorState.defaults,objective:intent?.objective||'',plan:false};
+    const copied=intent?.fromConversation?(intent.objective||previousMessage()):'';
+    draft={...directorState.defaults,objective:copied||intent?.objective||'',plan:false};
     if(intent?.minutes!=null)draft.minutes=intent.minutes;
-    edit();
-    if(draft.objective&&draft.minutes<=1440)send('prepare',draft);
-    else if(draft.minutes>1440)message('El plazo máximo es de 24 horas. Ajusta los minutos antes de continuar.');
+    edit(!!copied);
+    if(draft.minutes>1440)message('El plazo máximo es de 24 horas. Ajusta los minutos antes de continuar.');
+    else if(copied)speak('Revisa tu mensaje y ajusta el objetivo antes de dar la orden.');
+    else if(draft.objective)send('prepare',draft);
     else speak('¿Qué quieres que consiga?');
+  }
+  function fromChat(value){
+    open({fromConversation:true,objective:value});
   }
   function handle(question,remote){
     if(!directorToken)return false;
-    const intent=directorIntent(question);
+    const intent=intentFor(question);
     if(intent){open(intent);return true}
     if(!remote&&/\bmodo\s+persistente\b/iu.test(question)){
       status();
@@ -223,7 +228,7 @@ function directorPanel(panel,speak){
     else if(key==='start'&&confirmation?.token===directorToken)send('start',{ticket:confirmation.ticket});
     else if((key==='pause'||key==='resume')&&directorState.current)send(key,{ref:directorState.current.ref});
   });
-  return {open,handle,recognizes,update,back};
+  return {open,fromChat,handle,intentFor,update,back};
 }
 
 if(typeof module!=='undefined')module.exports={durationLabel};

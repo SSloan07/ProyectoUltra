@@ -20,6 +20,37 @@ test('interpreta los dos formatos de activación solicitados',()=>{
     {objective:'corrige el carrito',minutes:null});
 });
 
+test('una referencia al encargo abre un borrador editable sin exigir una frase técnica',()=>{
+  for(const [text,minutes] of [
+    ['Inicia este encargo',null],
+    ['¡Rafael, inicia este encargo!',null],
+    ['Director, empieza con la tarea, por favor',null],
+    ['Inicia el encargo en modo persistente durante dos horas',120],
+    ['Ejecuta esa tarea por media hora',30],
+    ['Arranca este trabajo por 15 min',15]
+  ])assert.deepEqual(directorIntent(text),{objective:'',minutes,fromConversation:true},text);
+});
+
+test('un objetivo explícito o nuevo no arrastra la charla anterior',()=>{
+  for(const [text,objective,minutes] of [
+    ['Inicia un encargo','',null],
+    ['Inicia un encargo nuevo','',null],
+    ['Prepara una nueva tarea','',null],
+    ['Inicia este encargo: añade el selector de carpeta','añade el selector de carpeta',null],
+    ['Rafael, comienza la tarea por una hora para verificar el botón','verificar el botón',60],
+  ])assert.deepEqual(directorIntent(text),{objective,minutes},text);
+});
+
+test('mencionar, negar o preguntar por un encargo no prepara órdenes',()=>{
+  for(const text of [
+    '¿Por qué no inicia el encargo?', 'Inicia este encargo?', 'Iniciar este encargo usa cuota',
+    'No inicies este encargo', 'Inicia este encargo: mejor no lo actives',
+    'El director dice «Inicia este encargo»', 'Inicia el encargo cuando vuelva',
+    'Inicia este encargo durante cero horas', 'Cómo inicia este trabajo',
+    'Inicia el encargo anterior en otra carpeta'
+  ])assert.equal(directorIntent(text),null,text);
+});
+
 test('interpreta órdenes con «en» y duraciones sin conjunción',()=>{
   for(const [text,objective,minutes] of [
     ['Rafael, ponte en modo persistente para revisar el carrito','revisar el carrito',null],

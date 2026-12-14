@@ -21,7 +21,15 @@ function codexHistory(turns){
     .map(t=>({question:t.question,reply:t.reply}));
 }
 
-if(typeof module!=='undefined')module.exports={localQuestion,codexHistory};
+// Solo reutilizar texto escrito por la persona en este diálogo. Las respuestas,
+// los atajos del menú y los mensajes de otros personajes no son objetivos.
+function lastUserMessage(turns){
+  const value=turns.findLast(turn=>!turn.suggested&&turn.question)?.question.trim()||'';
+  if(/^[¡¿]?(?:hola|gracias|ok|vale|listo|sí|no|c[oó]mo va(?:mos)?)[.!?\s]*$/iu.test(value))return '';
+  return value;
+}
+
+if(typeof module!=='undefined')module.exports={localQuestion,codexHistory,lastUserMessage};
 
 const dialogue=typeof document==='undefined'?null:(()=>{
   const panel=document.querySelector('#conversation');
@@ -48,12 +56,19 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     find('#notice').hidden=!remote;
     input.placeholder=remote?'Escribe un mensaje para Codex…':orders&&directorToken?
       'Activa el modo persistente para…':'Pregunta por mi trabajo…';
-    submit.textContent=orders?.recognizes(input.value)?'Revisar encargo':remote?'Enviar a Codex':'Preguntar';
-    submit.disabled=!input.value.trim()||(remote&&(!enabled||!!request));
+    const order=orders?.intentFor(input.value);
+    submit.textContent=order?(order.fromConversation?'Preparar encargo':'Revisar encargo'):remote?'Enviar a Codex':'Preguntar';
+    submit.disabled=!input.value.trim()||(remote&&(!enabled||!!request))||!!(order&&!online);
     find('#erase').disabled=log().length===0 || request?.role===role;
     find('#busy').hidden=!remote||!request;
     find('#busy').textContent=request?.role===role?'Codex está respondiendo…':'Hay una consulta en curso en la oficina.';
     orders?.update();
+    if(orders){
+      const shortcut=find('#mandate-chat');
+      shortcut.hidden=!remote||!directorToken||!directorState||!!order;
+      shortcut.disabled=!online||!!request;
+      shortcut.firstChild.textContent=directorState?.can_start?'Preparar encargo ':'Ver encargo en curso ';
+    }
   }
   function refresh(){
     if(!active())return;
@@ -108,14 +123,14 @@ const dialogue=typeof document==='undefined'?null:(()=>{
       speak(item.reply);
     }
   }
-  function answer(question,category){
+  function answer(question,category,suggested=false){
     const person=people[role];
     let reply=person.answers[category];
     if(category==='work'&&!person.active)reply+=' '+person.answers.last;
     if(!reply)reply='Puedo contarte qué hago, mi último turno, cómo va el equipo o qué falta por decidir.'+
       (chatToken&&online?' Si quieres ampliar la conversación, elige Codex.':'');
     if(!online)reply='Según la última lectura guardada en esta pestaña, '+reply[0].toLowerCase()+reply.slice(1);
-    append(role,{question,reply,source:'Registro local'});
+    append(role,{question,reply,source:'Registro local',suggested});
   }
   async function askCodex(question){
     if(!remote||!chatToken||!online||request)return;
@@ -180,7 +195,10 @@ const dialogue=typeof document==='undefined'?null:(()=>{
           ${id==='director'?`<button id="mandate-open" type="button" hidden>Modo persistente ${chevron}</button>`:''}
           ${(id==='director'&&directorToken?['pending','team']:['recent','pending','team','duty']).map(k=>`<button data-ask="${k}">${prompts[k]}${chevron}</button>`).join('')}
         </div>
-        <p id="notice" hidden>Cada envío usa tu cuota de Codex. Incluye tu mensaje, el resumen público del personaje y hasta cuatro intercambios previos con Codex. Sin archivos ni ediciones.</p>
+        <p id="notice" hidden>${id==='director'&&directorToken?
+          'El chat es de solo lectura. Codex usa cuota y recibe tu mensaje, el resumen y hasta cuatro intercambios. Para trabajar, escribe «Inicia este encargo».':
+          'Cada envío usa tu cuota de Codex. Incluye tu mensaje, el resumen público del personaje y hasta cuatro intercambios previos con Codex. Sin archivos ni ediciones.'}</p>
+        ${id==='director'?`<button id="mandate-chat" type="button" hidden>Preparar encargo ${chevron}</button>`:''}
         <small id="busy" role="status" hidden></small>
         <form>
           <textarea rows="2" maxlength="1200" aria-label="Tu pregunta" autocomplete="off" spellcheck="true" required></textarea>
@@ -189,7 +207,7 @@ const dialogue=typeof document==='undefined'?null:(()=>{
         </form>
       </div>
       ${id==='director'?'<section id="mandate" aria-label="Modo persistente" hidden></section>':''}`;
-    if(id==='director')orders=directorPanel(panel,speak);
+    if(id==='director')orders=directorPanel(panel,speak,()=>lastUserMessage(log()));
     panel.showModal();
     refresh();
     display();
@@ -216,13 +234,14 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     if(!b||b.disabled)return;
     if(b.hasAttribute('data-end'))close();
     else if(b.id==='mandate-open')orders?.open();
+    else if(b.id==='mandate-chat')orders?.fromChat(find('#reply textarea').value.trim());
     else if(b.dataset.mode){
       remote=b.dataset.mode==='codex';
       updateForm();
       find('#reply textarea').focus({preventScroll:true});
     }else if(b.dataset.ask){
       const category=b.dataset.ask;
-      answer(prompts[category],category);
+      answer(prompts[category],category,true);
     }else if(b.id==='erase'){
       entries.set(role,[]);
       find('#reply textarea').value='';
@@ -244,7 +263,8 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     input.focus({preventScroll:true});
   });
   panel.addEventListener('keydown',event=>{
-    if(!remote&&event.target.matches('#reply textarea')&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+    if(event.target.matches('#reply textarea')&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&
+      (!remote||orders?.intentFor(event.target.value))){
       event.preventDefault();
       find('#reply form').requestSubmit();
     }

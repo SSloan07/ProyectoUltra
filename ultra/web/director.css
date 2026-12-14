@@ -1,11 +1,12 @@
 /* El encargo ocupa el mismo pliego que la conversación, también en el recorrido. */
-#questions #mandate-open{
+#questions #mandate-open,#mandate-chat{
   grid-column:1/-1;min-height:44px;padding:0 12px;margin:4px 0;
   color:var(--pine);background:#e7d5ac70;border:1px solid var(--brass);
   font-weight:600;font-size:17px;
 }
-#questions #mandate-open:hover{background:#eddbae}
-#questions #mandate-open svg{display:block;color:var(--brass)}
+#mandate-chat{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 0 10px;font-family:var(--serif)}
+#questions #mandate-open:hover,#mandate-chat:hover{background:#eddbae}
+#questions #mandate-open svg,#mandate-chat svg{display:block;color:var(--brass);width:13px;height:13px}
 #mandate{
   flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
   padding:0 var(--gutter) 20px;scrollbar-color:var(--rule) transparent;

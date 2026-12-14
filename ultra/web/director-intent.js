@@ -3,15 +3,16 @@
 // Interpreta una petición local sin ejecutar ni enviar el objetivo.
 function directorIntent(text){
   if(typeof text!=='string'||/[¿?]/.test(text))return null;
-  const input=text.trim().replace(/,?\s+por\s+favor[.!]?$/iu,'')
+  const input=text.trim().replace(/^¡\s*/u,'').replace(/,?\s+por\s+favor[.!]?$/iu,'')
     .replace(/^(?:rafael(?:\s+ocampo)?|director(?:\s+general)?)[,:]?\s+/iu,'')
     .replace(/^por\s+favor[, ]+/iu,'');
-  const command=input.match(/^(?:(activa|activar|inicia|iniciar|habilita|habilitar|enciende|pon|(?:ponte|trabaja)\s+en|quiero\s+(?:activar|que\s+(?:actives|inicies|trabajes\s+en)))\s+(?:el\s+)?)?modo\s+persistente\b/iu);
+  const order=input.match(/^(?:inicia|empieza|comienza|arranca|ejecuta|lanza|prepara|crea)\s+(?:con\s+)?(este|ese|el|un|esta|esa|la|una)\s+(?:nuev[oa]\s+)?(?:encargo|trabajo|tarea)(?:\s+nuev[oa])?(?:\s+en\s+modo\s+persistente)?\b/iu);
+  const command=order||input.match(/^(?:(activa|activar|inicia|iniciar|habilita|habilitar|enciende|pon|(?:ponte|trabaja)\s+en|quiero\s+(?:activar|que\s+(?:actives|inicies|trabajes\s+en)))\s+(?:el\s+)?)?modo\s+persistente\b/iu);
   if(!command)return null;
 
   let rest=input.slice(command[0].length).trim();
   // Las menciones sin verbo y los infinitivos requieren una orden delimitada.
-  const needsDelimiter=!command[1]||/r$/iu.test(command[1]);
+  const needsDelimiter=!!order||!command[1]||/r$/iu.test(command[1]);
   if(/^[.!]$/u.test(rest))rest='';
   const negative=/^(?:(?:ya|ahora|mejor|todav[ií]a|a[uú]n|por\s+ahora)\s+)*(?:no|nunca|jamás|tampoco|sin\s+activar|desactiva|desactivar)\b/iu;
   if(negative.test(rest))return null;
@@ -56,6 +57,9 @@ function directorIntent(text){
   if(/^(?:durante|por)\b/iu.test(rest))return null;
   const objective=rest.replace(/^(?:para|y)\s+/iu,'').trim();
   if(negative.test(objective))return null;
+  if(order&&!objective&&!/^una?$/iu.test(order[1])&&!/\bnuev[oa]\b/iu.test(order[0])){
+    return {objective,minutes,fromConversation:true};
+  }
   return {objective,minutes};
 }
 

@@ -1,6 +1,20 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {localQuestion,codexHistory}=require('../ultra/web/dialogue.js');
+const {localQuestion,codexHistory,lastUserMessage}=require('../ultra/web/dialogue.js');
+
+test('el borrador usa únicamente el último mensaje escrito, sin propuestas de Codex ni atajos',()=>{
+  const turns=[
+    {question:'Una petición anterior',reply:'Inicia este encargo',source:'Registro local'},
+    {question:'Agrega un selector de carpetas',reply:'También guardaré la ruta',source:'Codex',ok:true},
+    {question:'¿Cómo va el equipo?',reply:'La oficina está libre',source:'Registro local',suggested:true}
+  ];
+  assert.equal(lastUserMessage(turns),'Agrega un selector de carpetas');
+  assert.equal(lastUserMessage([...turns,{question:'Solo mostrar la carpeta',source:'Registro local'}]),
+    'Solo mostrar la carpeta');
+  assert.equal(lastUserMessage([...turns,{question:'Gracias',source:'Codex'}]),'');
+  assert.equal(lastUserMessage([{reply:'Inicia este encargo',source:'Codex'}]),'');
+  assert.equal(lastUserMessage([]),'');
+});
 
 test('las preguntas específicas tienen prioridad sobre el nombre del equipo',()=>{
   for(const [q,key] of [

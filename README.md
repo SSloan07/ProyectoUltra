@@ -19,9 +19,11 @@ La dirección predeterminada solo se abre en el equipo donde se ejecuta Ultra. P
 ### Encargar trabajo persistente a Rafael
 
 1. Entra en [Dirección](http://127.0.0.1:8765/#sala/direccion) y pulsa **Hablar** junto a **Rafael Ocampo**. En el [despacho 3D](http://127.0.0.1:8765/#visita/direccion) puedes pulsar **E** al mirarlo o elegirlo en **Equipo**.
-2. Escribe «Rafael, activa el modo persistente durante dos horas para corregir el carrito y comprobar las pruebas». Si prefieres definir el objetivo después, escribe «Activa el modo persistente» o pulsa **Modo persistente**.
+2. Si ya hablaste del objetivo con Rafael, escribe **«Inicia este encargo»** en **Oficina local** o **Conversar con Codex**. También puedes pulsar **Preparar encargo** en el chat de Codex. Se abre un borrador editable con tu mensaje, sin incorporar las respuestas del modelo ni gastar otra consulta. Si no hay mensaje previo, escribe el objetivo en el formulario.
 3. Revisa el proyecto, el objetivo y los límites. **Ajustar** permite cambiarlos y pedir aprobación antes de editar. Solo **Activar modo persistente** inicia este encargo. El borrador se prepara localmente, caduca a los cinco minutos y permite una sola confirmación.
 4. Pregunta «¿Cómo va el modo persistente?» o pulsa **Modo persistente**. Verás el turno, el consumo y la hora límite de Bogotá. Puedes **Pausar encargo** y **Reanudar encargo**. Las aclaraciones, la aprobación del plan y los permisos especiales se resuelven en la aplicación de escritorio o la terminal. La campana y el tablero muestran las decisiones pendientes. Si ya autorizaste y ejecutas la sincronización con Notion, también se reflejan en su resumen.
+
+También puedes empezar con una sola frase, por ejemplo «Rafael, activa el modo persistente durante dos horas para corregir el carrito y comprobar las pruebas». Para crear un borrador vacío, escribe «Inicia un encargo nuevo».
 
 Rafael organiza un equipo de hasta tres especialistas, implementación y revisión. Si la revisión pide cambios, el director recibe las observaciones y replantea el trabajo. La primera revisión satisfactoria cierra el encargo. Ultra también se detiene ante dos revisiones consecutivas sin ediciones o si se repite la misma objeción literal.
 
@@ -262,7 +264,7 @@ Desde la raíz del repositorio, ejecuta `python3 -m unittest discover -v`. La su
 
 ### Verificación de autonomía y permisos
 
-La verificación con pantalla local registró 201 pruebas de Python, 199 aprobadas en la ejecución general y 2 omitidas que se aprobaron por separado. Las 20 pruebas de JavaScript también pasaron.
+La verificación con pantalla local registró 201 pruebas de Python, 199 aprobadas en la ejecución general y 2 omitidas que se aprobaron por separado. Las 24 pruebas de JavaScript también pasaron.
 
 Las pruebas de Dirección cubren la confirmación de un solo uso, el cierre del servidor con un trabajador activo, la reanudación de una revisión interrumpida y los límites durante la edición y la espera de permisos. Sin pantalla Tk se omiten cinco pruebas gráficas. Las dos comprobaciones opcionales del aislamiento de Codex y la instalación temporal de un paquete de prueba se ejecutan por separado.
 
