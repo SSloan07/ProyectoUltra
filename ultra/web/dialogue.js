@@ -165,7 +165,7 @@ const dialogue=typeof document==='undefined'?null:(()=>{
       updateForm();
     }
   }
-  function open(id,fromScene=false){
+  function open(id,fromScene=false,savedOrder=null){
     const person=people[id];
     const agent=data.team.find(t=>t.role===id);
     if(!person||!agent||active())return;
@@ -211,6 +211,7 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     panel.showModal();
     refresh();
     display();
+    if(savedOrder&&orders&&directorToken)orders.restore(savedOrder);
   }
   function close(){
     if(!active())return;

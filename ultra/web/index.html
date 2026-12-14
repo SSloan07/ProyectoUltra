@@ -9,12 +9,14 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="visit.css">
   <link rel="stylesheet" href="director.css">
+  <link rel="stylesheet" href="project.css">
   <link rel="preload" as="image" href="oficina.png">
   <script src="balance.js" defer></script>
   <script src="visit.js" defer></script>
   <script src="director-intent.js" defer></script>
   <script src="director.js" defer></script>
   <script src="dialogue.js" defer></script>
+  <script src="project.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -36,6 +38,12 @@
       <span id="count" hidden></span>
     </button>
   </div>
+  <div id="project-bar" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="folder-shape" d="M2 18V5a1 1 0 0 1 1-1h6l3 3h8a1 1 0 0 1 1 1v2M2 19l3-9h18l-3 9H2z"/></svg>
+    <span>Carpeta de trabajo</span>
+    <bdi id="project-path" dir="ltr" aria-live="polite"></bdi>
+    <button type="button" id="project-open" aria-haspopup="dialog" aria-controls="project-picker">Cambiar carpeta <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
 </header>
 <main id="content" tabindex="-1"><p class="empty" role="status">Abriendo la oficina…</p></main>
 <div id="strip"></div>
@@ -47,6 +55,34 @@
   <section id="detail"></section>
 </dialog>
 <dialog id="conversation" aria-labelledby="speaker"></dialog>
+<dialog id="project-picker" aria-labelledby="project-title" aria-describedby="project-help">
+  <form id="project-form" autocomplete="off">
+    <div class="project-heading">
+      <h2 id="project-title">Carpeta de trabajo</h2>
+      <button type="button" id="project-close" aria-label="Cerrar selector">×</button>
+    </div>
+    <div class="project-body">
+      <p id="project-help"></p>
+      <div class="project-location">
+        <label for="project-input">Ruta local</label>
+        <button type="button" id="project-current">Volver a la actual</button>
+      </div>
+      <div class="project-address">
+        <button type="button" id="project-up" title="Subir un nivel" aria-label="Subir un nivel" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+        </button>
+        <input id="project-input" required spellcheck="false" dir="ltr" autofocus placeholder="/ruta/al/proyecto" autocapitalize="none">
+        <button type="submit" id="project-browse">Abrir</button>
+      </div>
+      <div id="project-folders" role="group" aria-label="Subcarpetas"></div>
+      <p id="project-status" role="status"></p>
+    </div>
+    <div class="project-actions">
+      <button type="button" id="project-cancel">Cancelar</button>
+      <button type="button" id="project-apply">Usar esta carpeta</button>
+    </div>
+  </form>
+</dialog>
 <noscript>Activa JavaScript para abrir las salas de trabajo.</noscript>
 </body>
 </html>

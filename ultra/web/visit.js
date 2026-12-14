@@ -47,7 +47,7 @@ const visit = (() => {
     button.innerHTML=`<kbd>E</kbd><span>${text(subject)}<small>${text(subtitle)}</small></span>${chevron}`;
   }
   function interact(id){
-    if(!entered||!room||menu||dialogue.active()||modal.open)return;
+    if(!entered||!room||menu||dialogue.active()||modal.open||document.querySelector('#project-picker[open]'))return;
     if(id==='door')location.hash='plano';
     else if(id==='board')openDetail('board',room);
     else if(id==='clock')openDetail('week');
@@ -70,7 +70,7 @@ const visit = (() => {
     list.hidden=true;
     list.replaceChildren();
     document.querySelectorAll('#walk [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded','false'));
-    if(room)control('pause',false);
+    if(room&&!document.querySelector('#project-picker[open]'))control('pause',false);
     if(focus)control('focus');
   }
   function toggleMenu(which){
@@ -185,14 +185,14 @@ const visit = (() => {
         if(room===msg.room){entered=true;$('#walk').classList.remove('loading')}
         break;
       case 'ultra-talk':
-        if(present(msg.role)&&!menu&&!dialogue.active()&&!modal.open)dialogue.open(msg.role,true);
+        if(present(msg.role)&&!menu&&!dialogue.active()&&!modal.open&&!document.querySelector('#project-picker[open]'))dialogue.open(msg.role,true);
         else if(!dialogue.active())control('dismiss');
         break;
       case 'ultra-inspect':
         if(Object.hasOwn(objects,msg.object))interact(msg.object);
         break;
       case 'ultra-exit':
-        if(room&&!dialogue.active())location.hash='plano';
+        if(room&&!dialogue.active()&&!document.querySelector('#project-picker[open]'))location.hash='plano';
         break;
       case 'ultra-unavailable':
         $('#walk').hidden=true;

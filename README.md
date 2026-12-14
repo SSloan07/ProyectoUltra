@@ -16,6 +16,14 @@ Abre [la oficina local](http://127.0.0.1:8765/) o [entra en Planificación en 3D
 
 La dirección predeterminada solo se abre en el equipo donde se ejecuta Ultra. Para elegir otro puerto añade `--port 8766`. Usa Ctrl+C para detener el servidor. La oficina consulta los registros cada cinco segundos mientras la pestaña está visible.
 
+### Elegir la carpeta de trabajo
+
+La franja verde muestra la carpeta activa. Pulsa **Cambiar carpeta** en la cabecera o en el formulario de Rafael. Puedes abrir subcarpetas con un clic, subir de nivel con **↑** o pegar una ruta absoluta y pulsar **Abrir**. Con el teclado usa las flechas e Intro para explorar y Escape para cancelar.
+
+Comprueba la ruta completa y pulsa **Usar esta carpeta**. La selección se comparte entre las pestañas de la misma oficina hasta que cierres el servidor. Los encargos en curso siguen en su carpeta original. Cada proyecto conserva su propio historial, incluso si dos carpetas tienen el mismo nombre.
+
+Al cambiar de proyecto se limpian las conversaciones y se invalidan las confirmaciones anteriores. Si eliges la carpeta desde el borrador de Rafael o su pantalla de revisión, esa pestaña conserva el objetivo y los límites para que vuelvas a revisarlos. El cambio de carpeta por sí solo no inicia ningún encargo nuevo.
+
 ### Encargar trabajo persistente a Rafael
 
 1. Entra en [Dirección](http://127.0.0.1:8765/#sala/direccion) y pulsa **Hablar** junto a **Rafael Ocampo**. En el [despacho 3D](http://127.0.0.1:8765/#visita/direccion) puedes pulsar **E** al mirarlo o elegirlo en **Equipo**.
@@ -29,7 +37,7 @@ Rafael organiza un equipo de hasta tres especialistas, implementación y revisi�
 
 - **Presupuesto.** Por defecto son 120 minutos y 18 turnos. Puedes ajustar de 1 a 1440 minutos y de 3 a 60 turnos. Cada intento de Codex cuenta, incluidos reintentos e interrupciones. El contador mide llamadas, y el consumo de tokens de cada llamada puede variar. Se reservan turnos para implementar y revisar. Las pausas cuentan para el plazo y reanudar conserva ambos límites.
 - **Continuidad.** Al confirmar, el coordinador se ejecuta en segundo plano. Puedes cerrar la pestaña o detener el servidor. Si el PC se apaga, el trabajo se interrumpe. Vuelve a ejecutar `ultra oficina` con la misma carpeta para recuperar el último encargo persistente dentro del plazo. Con el servidor abierto se comprueba cada diez segundos si se perdió el proceso. Se permiten dos recuperaciones automáticas. Una pausa manual, una decisión pendiente, un permiso pendiente al detectar el corte o una publicación incierta requieren intervención.
-- **Privacidad.** La conversación opcional con Codex y la activación usan canales separados. La orden queda vinculada al proyecto que abrió el servidor. El objetivo y los informes completos permanecen fuera del tablero público. Solo confirma en proyectos de confianza, pues el encargo consume cuota y puede modificar archivos. `ultra oficina . --sin-codex` deja esta oficina en modo de consulta y desactiva el inicio y la recuperación desde ese servidor. Los trabajadores ya lanzados siguen activos hasta que terminen o los pauses.
+- **Privacidad.** La conversación opcional con Codex y la activación usan canales separados. La orden queda vinculada a la carpeta mostrada al revisar el encargo. La ruta se consulta localmente y se excluye del tablero público, al igual que el objetivo y los informes completos. Solo confirma en proyectos de confianza, pues el encargo consume cuota y puede modificar archivos. `ultra oficina . --sin-codex` deja esta oficina en modo de consulta y desactiva el inicio y la recuperación desde ese servidor. Los trabajadores ya lanzados siguen activos hasta que terminen o los pauses.
 
 También puedes iniciarlo desde la raíz del proyecto con el mismo presupuesto.
 
@@ -264,7 +272,9 @@ Desde la raíz del repositorio, ejecuta `python3 -m unittest discover -v`. La su
 
 ### Verificación de autonomía y permisos
 
-La verificación con pantalla local registró 201 pruebas de Python, 199 aprobadas en la ejecución general y 2 omitidas que se aprobaron por separado. Las 24 pruebas de JavaScript también pasaron.
+La verificación con pantalla local registró 208 pruebas de Python, 206 aprobadas en la ejecución general y 2 opcionales aprobadas por separado. Las 24 pruebas de JavaScript también pasaron.
+
+El selector se comprobó en Chrome con dos pestañas, teclado, cancelación durante una lectura pendiente y pausa del recorrido 3D. Con dos carpetas del mismo nombre y Codex simulado, el encargo iniciado en el formulario de Rafael escribió únicamente en el destino seleccionado.
 
 Las pruebas de Dirección cubren la confirmación de un solo uso, el cierre del servidor con un trabajador activo, la reanudación de una revisión interrumpida y los límites durante la edición y la espera de permisos. Sin pantalla Tk se omiten cinco pruebas gráficas. Las dos comprobaciones opcionales del aislamiento de Codex y la instalación temporal de un paquete de prueba se ejecutan por separado.
 

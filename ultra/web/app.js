@@ -291,18 +291,36 @@ window.addEventListener('hashchange',()=>{
   main.focus({preventScroll:true});
   window.scrollTo(0,0);
 });
-let requesting=false;
-async function refresh(){
-  if(requesting||document.hidden)return;
+const projectPicker=projectSelector();
+let requesting=false, readVersion=0;
+async function refresh(force=false){
+  if(((requesting||document.hidden)&&force!==true) || projectPicker.switching)return;
   requesting=true;
+  const version=++readVersion;
+  const stale=()=>version!==readVersion||projectPicker.switching;
   try{
     const res=await fetch('/api/visit',{cache:'no-store'});
+    if(stale())return;
+    if(res.status===409&&force!==true){
+      return refresh(true);
+    }
     if(!res.ok)throw Error();
     const packet=await res.json();
+    if(stale())return;
+    const nextProject=res.headers.get('X-Ultra-Project');
+    const changedProject=projectPicker.token && nextProject!==projectPicker.token;
+    const path=nextProject && nextProject!==projectPicker.token
+      ? (await projectRequest({},nextProject)).path : null;
+    if(stale())return;
     const incoming=packet.office;
     if(incoming.version!==1 || !incoming.weekly)throw Error();
     const token=res.headers.get('X-Ultra-Dialog');
-    if(data && data.project!==incoming.project) dialogue.clear();
+    if(changedProject || (data && data.project!==incoming.project)){
+      if(modal.open)modal.close();
+      dialogue.clear();
+      filter='';limit=30;signature=null;
+    }
+    if(path)projectPicker.bind(nextProject,path);
     directorToken=res.headers.get('X-Ultra-Director');
     directorState=packet.director||null;
     const next=JSON.stringify({...incoming,weekly:{...incoming.weekly,as_of:null},token,people:packet.people,directorToken,directorState});
@@ -323,14 +341,16 @@ async function refresh(){
     $('#connection').textContent='Local';
     $('#connection').title='Última lectura local a las '+lastRead+' de Bogotá';
     $('#connection').classList.add('connected');
+    projectPicker.ready();
   }catch{
+    if(stale())return;
     const changed=online;
     online=false;
     $('#connection').textContent=lastRead?'Sin conexión · '+lastRead:'Sin conexión';
     $('#connection').classList.remove('connected');
     if(changed)render();
     if(!data)main.innerHTML=blank('No se pudo leer la oficina. Se volverá a intentar en unos segundos.');
-  }finally{requesting=false}
+  }finally{if(version===readVersion)requesting=false}
 }
 async function detectPlan(){
   try{

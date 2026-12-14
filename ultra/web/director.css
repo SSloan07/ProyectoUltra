@@ -51,7 +51,14 @@
 #mandate .order-error{font-size:14px;font-weight:600;color:var(--seal);margin-bottom:0}
 @media(max-height:790px),(max-width:720px){
   #conversation:has(#mandate:not([hidden])){overflow:hidden}
-  #mandate h3{margin:16px 0}
+  #conversation:has(#mandate:not([hidden])) .letterhead{position:relative;padding-block:12px}
+  #conversation:has(#mandate:not([hidden])) .sender{position:absolute;right:var(--gutter);top:6px}
+  #conversation:has(#mandate:not([hidden])) .letterhead :is(.sender span,p,#duty){display:none}
+  #conversation:has(#mandate:not([hidden])) .letterhead h2{font-size:27px;padding-right:40px}
+  #mandate h3{margin:14px 0;font-size:26px}
+  #mandate .mandate-folder{margin-bottom:12px}
+  #mandate textarea{height:5.7em}
+  .order-limits,.plan-check,.order-actions{margin-block:10px}
   #mandate p{font-size:14px}
   #mandate blockquote{font-size:18px;margin:14px 0}
   .order-lines>div{padding:7px 0}

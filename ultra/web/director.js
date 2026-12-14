@@ -48,7 +48,12 @@ function directorPanel(panel,speak,previousMessage){
     find('#thread').hidden=find('#reply').hidden=true;
     root.hidden=false;
     root.innerHTML=`<div class="mandate-head">${action('back','← Conversación')}<span>Modo persistente</span></div>
-      <h3 tabindex="-1">${title}</h3>${content}<p role="status" class="order-error" hidden></p>`;
+      <h3 tabindex="-1">${title}</h3>
+      ${projectPicker.path?`<div class="mandate-folder">
+        <div><strong>Carpeta de trabajo</strong><button type="button" data-order="folder" aria-haspopup="dialog" aria-controls="project-picker">Cambiar carpeta</button></div>
+        <bdi dir="ltr">${text(projectPicker.path)}</bdi>
+      </div>`:''}
+      ${content}<p role="status" class="order-error" hidden></p>`;
     panel.scrollTop=0;
     root.scrollTop=scroll;
     update();
@@ -76,10 +81,15 @@ function directorPanel(panel,speak,previousMessage){
       button.disabled=pending||(button.dataset.order!=='back'&&button.dataset.order!=='edit'&&!enabled());
     }
     const start=root.querySelector('[data-order="start"]');
+    const prepare=root.querySelector('#mandate-editor [type="submit"]');
+    if(prepare&&!directorState?.can_start)prepare.disabled=true;
     if(start&&(!directorState?.can_start||confirmation.token!==directorToken))start.disabled=true;
     if(!enabled())message('Sin conexión con Dirección. El encargo no se enviará.');
+    else if(prepare&&!pending&&prepare.disabled)message('Ya hay un encargo en curso en esta carpeta. Puedes cambiar de carpeta o esperar a que termine.');
     else if(start&&!pending&&start.disabled)message('Cambió la oficina. Vuelve a revisar el encargo.');
     else if(pending)message(page==='edit'?'Preparando el encargo…':'Consultando a Dirección…');
+    else if(prepare&&prepare.dataset.busy)message('');
+    if(prepare)prepare.dataset.busy=prepare.disabled?'yes':'';
   }
   function edit(copied=false){
     confirmation=null;
@@ -105,7 +115,7 @@ function directorPanel(panel,speak,previousMessage){
   function review(order,token){
     confirmation={ticket:order.ticket,token};
     show('review','¿Doy la orden?',`
-      <p class="order-project">Proyecto · ${text(order.project)}</p>
+      ${projectPicker.path?'':`<p class="order-project">Proyecto · ${text(order.project)}</p>`}
       <blockquote>${text(order.objective)}</blockquote>
       <dl class="order-lines">
         <div><dt>Plazo máximo</dt><dd>${durationLabel(order.minutes)}</dd></div>
@@ -199,6 +209,17 @@ function directorPanel(panel,speak,previousMessage){
   function fromChat(value){
     open({fromConversation:true,objective:value});
   }
+  function restore(saved){
+    if(saved.draft){
+      draft=saved.draft;
+      edit();
+    }else status();
+  }
+  function readDraft(){
+    const fields=find('#mandate-editor').elements;
+    return {objective:find('#objective').value,minutes:fields.minutes.value,
+      max_turns:fields.turns.value,plan:fields.plan.checked};
+  }
   function handle(question,remote){
     if(!directorToken)return false;
     const intent=intentFor(question);
@@ -212,9 +233,9 @@ function directorPanel(panel,speak,previousMessage){
   root.addEventListener('submit',event=>{
     event.preventDefault();
     if(page!=='edit'||pending)return;
-    const fields=event.target.elements;
-    draft={objective:find('#objective').value.trim(),minutes:fields.minutes.valueAsNumber,
-      max_turns:fields.turns.valueAsNumber,plan:fields.plan.checked};
+    const values=readDraft();
+    draft={...values,objective:values.objective.trim(),minutes:Number(values.minutes),
+      max_turns:Number(values.max_turns)};
     if(!draft.objective){message('Indícame un objetivo concreto.');return}
     send('prepare',draft);
   });
@@ -223,12 +244,16 @@ function directorPanel(panel,speak,previousMessage){
     if(!button||button.disabled||pending)return;
     const key=button.dataset.order;
     if(key==='back')back();
+    else if(key==='folder'){
+      const saved=page==='edit'?readDraft():page==='review'?draft:null;
+      projectPicker.open(button,{draft:saved});
+    }
     else if(key==='edit')edit();
     else if(key==='new')open({});
     else if(key==='start'&&confirmation?.token===directorToken)send('start',{ticket:confirmation.ticket});
     else if((key==='pause'||key==='resume')&&directorState.current)send(key,{ref:directorState.current.ref});
   });
-  return {open,fromChat,handle,intentFor,update,back};
+  return {open,fromChat,handle,intentFor,update,back,restore};
 }
 
 if(typeof module!=='undefined')module.exports={durationLabel};

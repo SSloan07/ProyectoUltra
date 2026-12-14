@@ -38,6 +38,196 @@ class DirectorTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return dict(action="start", role="director", ticket=json.loads(body)["ticket"])
 
+    def project_request(self, token, payload):
+        body = json.dumps(payload).encode()
+        headers = (f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
+                   f"X-Ultra-Project: {token}\r\nOrigin: http://127.0.0.1:8765\r\n")
+        return self.http.request("/api/project", method="POST", body=body, extra=headers)
+
+    def test_project_selection_rejects_invalid_paths_without_switching(self):
+        token = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        self.assertNotIn("X-Ultra-Project", self.http.request("/api/office")[1])
+        self.assertEqual(self.project_request(self.control.token, {})[0], 403)
+        file = self.http.web / "archivo"
+        file.touch()
+        link = self.http.web / "enlace"
+        link.symlink_to("/", target_is_directory=True)
+        for path in ("/", os.path.expanduser("~"), str(file), str(link),
+                     str(self.http.web / "ausente"), "relativa"):
+            with self.subTest(path=path):
+                self.assertEqual(self.project_request(token, {"path": path})[0], 400)
+                self.assertEqual(self.server.project, self.project)
+        status, _, body = self.project_request(token, {"browse": str(self.project.parent)})
+        self.assertEqual(status, 200)
+        self.assertIn(str(self.project), json.loads(body)["folders"])
+        self.assertEqual(json.loads(self.project_request(token, {})[2])["path"], str(self.project))
+        self.assertIs(self.server.director, self.control)
+        self.assertFalse(self.http.state.exists())
+
+    def test_project_browser_lists_only_folders_and_keeps_paths_local(self):
+        _, headers, visit = self.http.request("/api/visit")
+        token = headers["X-Ultra-Project"]
+        self.assertNotIn(str(self.project), visit.decode())
+        self.assertNotIn(str(self.project), self.http.request("/api/office")[2].decode())
+        for name in ("Carpeta <uno>", "datos", ".oculta"):
+            (self.project / name).mkdir()
+        (self.project / "secreto.txt").touch()
+        (self.project / "acceso directo").symlink_to(self.http.web)
+        status, response, body = self.project_request(token, {"browse": str(self.project)})
+        self.assertEqual(status, 200)
+        self.assertEqual(response["X-Ultra-Project"], token)
+        self.assertEqual(json.loads(body), {
+            "path": str(self.project), "parent": str(self.project.parent), "selectable": True,
+            "folders": [str(self.project / "Carpeta <uno>"), str(self.project / "datos")]})
+        # Un antecesor del estado permite explorar otros proyectos, sin poder
+        # usarlo como destino ni exponer los registros privados de la oficina.
+        private = self.http.state / "proyectoultra"
+        private.mkdir(parents=True)
+        state = json.loads(self.project_request(token, {"browse": str(self.http.state)})[2])
+        self.assertFalse(state["selectable"])
+        self.assertEqual(state["folders"], [])
+        for key in ("path", "browse"):
+            self.assertEqual(self.project_request(token, {key: str(private)})[0], 400)
+        self.assertIs(self.control, self.server.director)
+
+    def test_switch_while_codex_is_disabled_cannot_enable_orders_or_recovery(self):
+        self.server.chat_token = self.server.director = None
+        first = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        status, headers, _ = self.project_request(first, {"path": str(self.http.web)})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(first, headers["X-Ultra-Project"])
+        _, latest, _ = self.http.request("/api/visit")
+        self.assertEqual(latest["X-Ultra-Project"], headers["X-Ultra-Project"])
+        self.assertNotIn("X-Ultra-Dialog", latest)
+        self.assertNotIn("X-Ultra-Director", latest)
+        self.assertEqual(self.post(self.draft)[0], 403)
+        with patch.object(service, "recover_persistent") as recover:
+            browser._OfficeServer.service_actions(self.server)
+            recover.assert_not_called()
+        self.assertFalse(self.http.state.exists())
+
+    def test_slow_change_cannot_replace_a_newer_selection(self):
+        token = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        other = self.http.web / "otro"
+        other.mkdir()
+        preview = browser.notion_preview.preview
+
+        def switch_during_validation(project):
+            if project == self.http.web:
+                self.assertEqual(self.project_request(token, {"path": str(other)})[0], 200)
+            return preview(project)
+
+        with patch.object(browser.notion_preview, "preview", switch_during_validation):
+            self.assertEqual(self.project_request(token, {"path": str(self.http.web)})[0], 409)
+        self.assertEqual(self.server.project, other)
+        self.assertEqual(self.server.director.project, other)
+        self.assertFalse(self.http.state.exists())
+
+    @patch.object(service, "_spawn")
+    def test_switch_same_name_isolates_history_orders_and_running_job(self, spawn):
+        other = self.http.web / self.project.name
+        other.mkdir()
+        first = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        old_order = self.start_order()
+        self.assertEqual(self.project_request(first, {"path": str(other)})[0], 200)
+        second = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.project_request(first, {"path": str(self.project)})[0], 403)
+        self.assertEqual(self.post(old_order)[0], 403)
+        self.control = self.server.director
+        self.assertEqual(self.post(old_order)[0], 409)
+        self.assertEqual(self.post(self.start_order())[0], 200)
+        store = Store(other, create=False)
+        job = store.latest()
+        self.assertEqual(job["project"], str(other))
+        self.assertEqual(job["status"], "running")
+        visit = json.loads(self.http.request("/api/visit")[2])
+        self.assertEqual(len(visit["office"]["cards"]), 1)
+        pause = dict(role="director", action="pause", ref=visit["director"]["current"]["ref"])
+        self.assertEqual(self.project_request(second, {"path": str(self.project)})[0], 200)
+        self.control = self.server.director
+        self.assertEqual(self.post(old_order)[0], 409)
+        self.assertEqual(self.post(pause)[0], 409)
+        self.assertEqual(json.loads(self.http.request("/api/office")[2])["cards"], [])
+        self.assertEqual(store.latest(), job)
+        self.assertFalse(store.stop_marker(job).exists())
+        spawn.assert_called_once()
+
+    def test_switch_keeps_detached_workers_and_histories_independent(self):
+        first, second = test_cli.CliTests(), test_cli.CliTests()
+        for fixture in (first, second):
+            fixture.setUp()
+            self.addCleanup(fixture.doCleanups)
+        self.assertEqual(first.project.name, second.project.name)
+
+        def switch(fixture):
+            token = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+            status, _, body = self.project_request(token, {"path": str(fixture.project)})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["path"], str(fixture.project))
+            self.control = self.server.director
+            return json.loads(self.http.request("/api/visit")[2])["office"]["cards"]
+
+        def launch(fixture, suffix):
+            self.draft["objective"] = f"{test_cli.OBJECTIVE} {suffix}"
+            # Cada proceso hereda únicamente el ejecutable simulado de su carpeta.
+            with patch.dict(os.environ, PATH=fixture.env["PATH"]):
+                self.assertEqual(self.post(self.start_order())[0], 200)
+            fixture.wait_for(lambda: bool(fixture.calls()))
+
+        with patch.dict(os.environ, first.env, clear=True):
+            a = Store(first.project, create=False)
+            b = Store(second.project, create=False)
+            self.assertEqual(switch(first), [])
+            latch = first.root / "wait"
+            latch.touch()
+            try:
+                launch(first, "A")
+                ref = self.control.state()["current"]["ref"]
+                self.assertTrue(a.busy())
+                self.assertEqual(switch(second), [])
+                pause = dict(role="director", action="pause", ref=ref)
+                self.assertEqual(self.post(pause)[0], 409)
+                self.assertTrue(a.busy())
+                self.assertFalse(a.stop_marker(a.latest()).exists())
+            finally:
+                latch.unlink(missing_ok=True)
+                first.wait_for(lambda: not a.busy())
+            self.assertEqual(a.latest()["status"], "completed")
+            self.assertEqual(json.loads(self.http.request("/api/office")[2])["cards"], [])
+            launch(second, "B")
+            second.wait_for(lambda: not b.busy())
+            self.assertEqual(b.latest()["status"], "completed")
+            cards_b = json.loads(self.http.request("/api/office")[2])["cards"]
+            cards_a = switch(first)
+            self.assertEqual((len(cards_a), len(cards_b)), (1, 1))
+            self.assertNotEqual(cards_a[0]["key"], cards_b[0]["key"])
+            self.assertEqual(switch(second), cards_b)
+            for fixture, store, suffix in ((first, a, "A"), (second, b, "B")):
+                self.assertEqual([job["objective"] for job in store.history()],
+                                 [f"{test_cli.OBJECTIVE} {suffix}"])
+                self.assertEqual(store.latest()["project"], str(fixture.project))
+                self.assertEqual((fixture.project / "guía.md").read_text(), "Hecho")
+                with browser.notion_preview.permissions.registry(store, read_only=True) as records:
+                    self.assertEqual(records, {})
+
+    def test_delayed_visit_does_not_return_previous_project(self):
+        token = self.http.request("/api/visit")[1]["X-Ultra-Project"]
+        preview = browser.notion_preview.preview
+
+        def switch_during_preview(project):
+            result = preview(project)
+            if project == self.project:
+                self.assertEqual(self.project_request(token, {"path": str(self.http.web)})[0], 200)
+            return result
+
+        with patch.object(browser.notion_preview, "preview", switch_during_preview):
+            status, headers, _ = self.http.request("/api/visit")
+        self.assertEqual(status, 409)
+        self.assertNotIn("X-Ultra-Project", headers)
+        self.assertEqual(self.server.project, self.http.web)
+        self.assertEqual(self.http.request("/api/visit")[0], 200)
+
     def test_separate_capability_read_only_preview_and_no_private_history(self):
         _, headers, data = self.http.request("/api/visit")
         self.assertEqual(headers["X-Ultra-Director"], self.control.token)
