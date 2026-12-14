@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from math import cos, pi, sin
 
+from . import persistence
 from .engine import label
 from .office import HEADS, IMPLEMENTATION, SPECIALISTS
 
@@ -55,6 +56,12 @@ def progress(job):
         return "Selecciona una carpeta y asigna un objetivo."
     queue = job["queue"]
     details = [state(job), f'{len(job["steps"])} confirmados', f'{len(queue)} pendientes']
+    if "persistent" in job:
+        p = job["persistent"]
+        until = datetime.fromtimestamp(p["deadline"]).astimezone().strftime("%d/%m %H:%M %Z")
+        details.append(f'Persistente · {persistence.used(job)}/{p["max_turns"]} turnos · hasta {until}')
+        if job["status"] == "paused" and persistence.limit(job):
+            details.append(persistence.MESSAGES[persistence.limit(job)])
     turn = active(job)
     if turn:
         details.append("Trabaja " + label(turn))

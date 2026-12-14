@@ -1,10 +1,10 @@
 # ProyectoUltra
 
-Una oficina de agentes para trabajar en proyectos locales desde la terminal o el escritorio y seguir el avance en el navegador. Dale una carpeta y un objetivo verificable. Ultra coordina las intervenciones de Codex, guarda los informes y permite retomar la tarea desde el último turno terminado. La carpeta puede tener Git o no.
+Una oficina de agentes para trabajar en proyectos locales desde el navegador, la terminal o el escritorio. Dale una carpeta y un objetivo verificable. Ultra coordina las intervenciones de Codex, guarda los informes y permite retomar la tarea desde el último turno terminado. La carpeta puede tener Git o no.
 
 ## Oficina en el navegador
 
-Ejecuta el siguiente comando con la carpeta que usaste en `ultra run`. Si ya estás en la raíz del proyecto puedes usar `ultra oficina .`.
+Elige la carpeta en la que trabajarán los agentes. Puede ser un proyecto nuevo. Si ya estás en su raíz, usa `ultra oficina .`.
 
 ```bash
 ultra oficina /ruta/al/proyecto
@@ -14,7 +14,29 @@ Abre [la oficina local](http://127.0.0.1:8765/) o [entra en Planificación en 3D
 
 ![Entrada al despacho de Planificación en Godot](docs/oficina.jpg)
 
-La dirección predeterminada solo se abre en el equipo donde se ejecuta Ultra. Para elegir otro puerto añade `--port 8766`. Usa Ctrl+C para detener el servidor. La oficina consulta los registros cada cinco segundos mientras la pestaña está visible. Inicia, reanuda y aprueba trabajos con la CLI o la aplicación de escritorio.
+La dirección predeterminada solo se abre en el equipo donde se ejecuta Ultra. Para elegir otro puerto añade `--port 8766`. Usa Ctrl+C para detener el servidor. La oficina consulta los registros cada cinco segundos mientras la pestaña está visible.
+
+### Encargar trabajo persistente a Rafael
+
+1. Entra en [Dirección](http://127.0.0.1:8765/#sala/direccion) y pulsa **Hablar** junto a **Rafael Ocampo**. En el [despacho 3D](http://127.0.0.1:8765/#visita/direccion) puedes pulsar **E** al mirarlo o elegirlo en **Equipo**.
+2. Escribe «Rafael, activa el modo persistente durante dos horas para corregir el carrito y comprobar las pruebas». Si prefieres definir el objetivo después, escribe «Activa el modo persistente» o pulsa **Modo persistente**.
+3. Revisa el proyecto, el objetivo y los límites. **Ajustar** permite cambiarlos y pedir aprobación antes de editar. Solo **Activar modo persistente** inicia este encargo. El borrador se prepara localmente, caduca a los cinco minutos y permite una sola confirmación.
+4. Pregunta «¿Cómo va el modo persistente?» o pulsa **Modo persistente**. Verás el turno, el consumo y la hora límite de Bogotá. Puedes **Pausar encargo** y **Reanudar encargo**. Las aclaraciones, la aprobación del plan y los permisos especiales se resuelven en la aplicación de escritorio o la terminal. La campana y el tablero muestran las decisiones pendientes. Si ya autorizaste y ejecutas la sincronización con Notion, también se reflejan en su resumen.
+
+Rafael organiza un equipo de hasta tres especialistas, implementación y revisión. Si la revisión pide cambios, el director recibe las observaciones y replantea el trabajo. La primera revisión satisfactoria cierra el encargo. Ultra también se detiene ante dos revisiones consecutivas sin ediciones o si se repite la misma objeción literal.
+
+- **Presupuesto.** Por defecto son 120 minutos y 18 turnos. Puedes ajustar de 1 a 1440 minutos y de 3 a 60 turnos. Cada intento de Codex cuenta, incluidos reintentos e interrupciones. El contador mide llamadas, y el consumo de tokens de cada llamada puede variar. Se reservan turnos para implementar y revisar. Las pausas cuentan para el plazo y reanudar conserva ambos límites.
+- **Continuidad.** Al confirmar, el coordinador se ejecuta en segundo plano. Puedes cerrar la pestaña o detener el servidor. Si el PC se apaga, el trabajo se interrumpe. Vuelve a ejecutar `ultra oficina` con la misma carpeta para recuperar el último encargo persistente dentro del plazo. Con el servidor abierto se comprueba cada diez segundos si se perdió el proceso. Se permiten dos recuperaciones automáticas. Una pausa manual, una decisión pendiente, un permiso pendiente al detectar el corte o una publicación incierta requieren intervención.
+- **Privacidad.** La conversación opcional con Codex y la activación usan canales separados. La orden queda vinculada al proyecto que abrió el servidor. El objetivo y los informes completos permanecen fuera del tablero público. Solo confirma en proyectos de confianza, pues el encargo consume cuota y puede modificar archivos. `ultra oficina . --sin-codex` deja esta oficina en modo de consulta y desactiva el inicio y la recuperación desde ese servidor. Los trabajadores ya lanzados siguen activos hasta que terminen o los pauses.
+
+También puedes iniciarlo desde la raíz del proyecto con el mismo presupuesto.
+
+```bash
+ultra run . "Corrige el carrito y verifica las pruebas" --persistent --minutes 120 --max-turns 18 -b
+ultra status . --all
+```
+
+### Recorrido e indicadores
 
 - **Oficina** abre seis salas ilustradas de los años veinte. Entra en un departamento para ver su equipo, encargos y actividad. Pulsa un rol para ver sus turnos. **Dirección** reúne los roles de coordinación.
 - **Recorrer en 3D** abre el despacho a pie. Camina con **WASD** o las flechas y arrastra para mirar. Haz clic en un personaje o apunta y pulsa **E**. **Equipo** da acceso directo a todos los presentes. El selector de sala incluye los seis departamentos y Dirección.
@@ -184,9 +206,10 @@ Una vez creado el estado por Ultra, solo el usuario debe preparar allí un direc
 | Modo | Intervenciones de Codex antes de correcciones |
 | --- | --- |
 | `--quick` | 3. Plan, implementación y revisión independiente. |
+| `--persistent` o `--persistente` | 3 a 6 por ciclo. Dirección, hasta tres especialistas, implementación y revisión independiente. |
 | Completo, predeterminado | 17 a 20. Dirección, hasta tres especialistas, dos rondas de seis jefes, acuerdo, implementación, revisión y cierre. |
 
-El director elige entre [22 perfiles de especialista](ultra/office.py) según el objetivo. Los jefes de planificación, análisis, diseño, implementación, pruebas y mantenimiento participan en igualdad. Cada uno propone una solución con la misma información inicial. En la segunda ronda todos reciben las seis propuestas y responden a sus compañeros. El director consolida los acuerdos y explica qué hacer con las discrepancias.
+El director elige entre [22 perfiles de especialista](ultra/office.py) según el objetivo. En el modo completo, los jefes de planificación, análisis, diseño, implementación, pruebas y mantenimiento participan en igualdad. Cada uno propone una solución con la misma información inicial. En la segunda ronda todos reciben las seis propuestas y responden a sus compañeros. El director consolida los acuerdos y explica qué hacer con las discrepancias.
 
 Los turnos se ejecutan en serie, cada uno en un proceso independiente de `codex exec`. Los especialistas de implementación intervienen después del acuerdo. Todos usan `read-only`. Solo los especialistas de implementación y el responsable de ejecutar el plan pueden devolver ediciones estructuradas. El revisor puede devolver observaciones concretas a implementación antes de aprobar la entrega. Los perfiles definen tareas e instrucciones. Por ejemplo, el perfil de interfaz describe el diseño, sin crear por sí mismo un archivo de Figma.
 
@@ -204,7 +227,7 @@ Desde la carpeta del proyecto, o añadiendo su ruta tras el subcomando:
 | `ultra history` | Identificadores, fechas en UTC, estados y objetivos del proyecto. |
 | `ultra resume --id 123 --note "Usa SQLite"` | Retoma una tarea anterior y aclara una decisión. Sustituye 123 por el identificador real. También puedes consultar `status --id 123`. |
 
-`-b` o `--background` deja un proceso independiente de la terminal. Puedes cerrar la terminal y consultar el progreso después. El PC debe permanecer encendido, con la sesión disponible y conexión al servicio. Tras un reinicio usa `ultra resume`. No hay un servicio que arranque al encender el PC ni una tarea que explore otras carpetas.
+`-b` o `--background` deja un proceso independiente de la terminal. Puedes cerrar la terminal y consultar el progreso después. El PC debe permanecer encendido, con la sesión disponible y conexión al servicio. Tras un reinicio, abre la oficina del proyecto para recuperar el encargo persistente o usa `ultra resume` para reanudar manualmente. Ultra no instala un servicio de arranque del sistema.
 
 - `running` indica que la tarea está en curso. Solo se permite una tarea activa por ruta canónica. Evita iniciar trabajos solapados en subdirectorios del mismo proyecto.
 - `paused` indica que el proceso se interrumpió o espera aprobación. Si la publicación quedó en un estado incierto, revisa los archivos y crea un nuevo encargo. El motor impide repetir automáticamente esa publicación.
@@ -216,7 +239,7 @@ Las respuestas ausentes, el JSON ilegible, las claves duplicadas, el texto UTF-8
 
 `status` muestra el turno efectivo, la espera y los avisos locales. `status --all` y la agenda gráfica detallan las dependencias, los intentos y las recuperaciones. El historial de incidencias utiliza categorías y resultados sin almacenar la respuesta inválida. La finalización exige una revisión satisfactoria posterior a la última escritura y una cola sin obligaciones pendientes.
 
-`run --retries N` fija de 0 a 5 correcciones automáticas por ejecución, con una por defecto. Cada corrección implica dos intervenciones adicionales. Reanudar conserva el consumo. Las lecturas con fallos transitorios admiten por defecto dos recuperaciones con espera progresiva de 5 y 10 segundos. El servicio acepta `recovery_limit` de 0 a 5 y `recovery_delay` de 1 a 300 segundos. El historial local de resultados puede aumentar la espera sin ampliar el presupuesto. Las lecturas de una misma ronda comparten el contexto inicial y pueden continuar mientras otro jefe espera. Las escrituras permanecen serializadas. `status --json` incluye las tareas, sus dependencias, los intentos, la próxima recuperación y los avisos locales. Los registros anteriores se migran al guardarlos. Antes de migrar, conserva una copia privada del estado con el trabajo detenido. Para restaurar un trabajo, detén el coordinador, comprueba las ediciones publicadas y restaura únicamente el registro del trabajo compatible con el motor elegido. Conserva el registro de permisos más reciente y las evidencias de consumos. Restaurar una copia antigua de las autorizaciones puede volver a habilitar operaciones ya consumidas. Si falta el registro actual, hay resultados inciertos o el motor antiguo no reconoce esos consumos, revisa los efectos y crea un encargo nuevo. Evita abrir registros nuevos con el motor antiguo. Una espera interrumpida conserva la solicitud vigente hasta su caducidad. Una pausa explícita invalida las solicitudes pendientes y las aprobaciones sin consumir. En segundo plano la salida del lanzador confirma el arranque, consulta `status` para conocer el resultado.
+`run --retries N` fija de 0 a 5 correcciones automáticas por ejecución, con una por defecto en los modos rápido y completo. En ellos cada corrección añade dos intervenciones. En modo persistente se permiten por defecto hasta cinco correcciones con un nuevo ciclo de dirección, siempre dentro del presupuesto total. Reanudar conserva el consumo. Las lecturas con fallos transitorios admiten por defecto dos recuperaciones con espera progresiva de 5 y 10 segundos. El servicio acepta `recovery_limit` de 0 a 5 y `recovery_delay` de 1 a 300 segundos. El historial local de resultados puede aumentar la espera sin ampliar el presupuesto. Las lecturas de una misma ronda comparten el contexto inicial y pueden continuar mientras otro jefe espera. Las escrituras permanecen serializadas. `status --json` incluye las tareas, sus dependencias, los intentos, la próxima recuperación y los avisos locales. Los registros anteriores se migran al guardarlos. Antes de migrar, conserva una copia privada del estado con el trabajo detenido. Para restaurar un trabajo, detén el coordinador, comprueba las ediciones publicadas y restaura únicamente el registro del trabajo compatible con el motor elegido. Conserva el registro de permisos más reciente y las evidencias de consumos. Restaurar una copia antigua de las autorizaciones puede volver a habilitar operaciones ya consumidas. Si falta el registro actual, hay resultados inciertos o el motor antiguo no reconoce esos consumos, revisa los efectos y crea un encargo nuevo. Evita abrir registros nuevos con el motor antiguo. Una espera interrumpida conserva la solicitud vigente hasta su caducidad. Una pausa explícita invalida las solicitudes pendientes y las aprobaciones sin consumir. En segundo plano la salida del lanzador confirma el arranque, consulta `status` para conocer el resultado.
 
 ### Edición con comandos de solo lectura
 
@@ -239,7 +262,17 @@ Desde la raíz del repositorio, ejecuta `python3 -m unittest discover -v`. La su
 
 ### Verificación de autonomía y permisos
 
-La ejecución integrada de la oficina web, las conversaciones y Notion con pantalla local registró 177 pruebas, con 175 aprobadas, 2 omitidas y cero fallos. Las dos omitidas requieren invocación explícita para comprobar la instalación local y Codex real. Sin una pantalla Tk se omiten además cinco pruebas gráficas. Ejecuta por separado `node --test tests/*.test.cjs` y la [prueba de Godot](godot/README.md#verificación).
+La verificación con pantalla local registró 201 pruebas de Python, 199 aprobadas en la ejecución general y 2 omitidas que se aprobaron por separado. Las 20 pruebas de JavaScript también pasaron.
+
+Las pruebas de Dirección cubren la confirmación de un solo uso, el cierre del servidor con un trabajador activo, la reanudación de una revisión interrumpida y los límites durante la edición y la espera de permisos. Sin pantalla Tk se omiten cinco pruebas gráficas. Las dos comprobaciones opcionales del aislamiento de Codex y la instalación temporal de un paquete de prueba se ejecutan por separado.
+
+```bash
+python3 -B -m tests.test_runner NativeSandboxTests.test_native_sandbox
+python3 -B -m tests.test_wheels WheelTests.test_install
+node --test --test-isolation=none tests/*.test.cjs tests/*.test.js
+```
+
+El recorrido tiene su propia [prueba de Godot](godot/README.md#verificación).
 
 Para reproducir la verificación, ejecuta `python3 -B -m unittest discover -v` desde la raíz. La regresión `test_abandoned_running_job_requires_explicit_block_selection` comprueba que un trabajo interrumpido con varios bloqueos rechaza la reanudación sin `--task`, conserva el registro y libera únicamente el turno elegido con `--task` y `--note`.
 

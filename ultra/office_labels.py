@@ -52,6 +52,7 @@ def department(role):
 # Cada entrada requiere al menos una coincidencia por grupo. Los títulos
 # específicos preceden a los generales. Nunca se copian palabras del objetivo.
 _INTENTS = (
+    ("Configurar el modo persistente", "modo", "persistente"),
     ("Integrar Notion", "notion"),
     ("Mejorar el realismo de la oficina 3D", "3d", "realista realismo visual detalles"),
     ("Crear la oficina 3D interactiva", "3d", "interactiva interactivo interactuar"),

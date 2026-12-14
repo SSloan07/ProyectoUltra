@@ -123,6 +123,9 @@ def upgrade(job):
                               for k in ("next_attempt", "deadline"))
                        for t in tasks)):
             raise ValueError
+        if "persistent" in job:
+            from . import persistence
+            persistence.validate(job)
     except (KeyError, TypeError, ValueError) as exc:
         raise OfficeError("Registro de tareas incompatible o incompleto.") from exc
     return job

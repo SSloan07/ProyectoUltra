@@ -3,7 +3,7 @@
 import json
 import time
 
-from . import office, permissions, runner
+from . import office, permissions, persistence, runner
 from .store import OfficeError, now, schedule, upgrade
 
 RECOVERABLE = frozenset(("network", "timeout", "rate_limit", "invalid_response"))
@@ -30,11 +30,18 @@ def label(turn):
     return LABELS.get(role, role) + (f" · ronda {number}" if number else "")
 
 
-def agenda(chosen):
+def agenda(chosen, *, slots=None):
     if len(chosen) > 3 or len(set(chosen)) != len(chosen) or set(chosen) - SPECIALISTS:
         raise runner.InvalidResponse(
             "El director devolvió una selección de especialistas inválida."
         )
+    if slots is not None:
+        chosen = chosen[:max(0, slots - 2)]
+        return [
+            *(s for s in chosen if s not in WRITERS),
+            *(s for s in chosen if s in WRITERS),
+            "ejecucion", "revision",
+        ]
     return [
         *(s for s in chosen if s not in WRITERS),
         *(f"{head}/{n}" for n in (1, 2) for head in office.HEADS),
@@ -148,7 +155,8 @@ def advance(job, result):
     if turn != "director" and result["specialists"] != []:
         raise runner.InvalidResponse("Solo el director puede seleccionar especialistas.")
     if turn == "director":
-        remaining = agenda(result["specialists"])
+        capacity = persistence.slots(job) if "persistent" in job else None
+        remaining = agenda(result["specialists"], slots=capacity)
     if verdict == "changes" and turn != "revision":
         raise runner.InvalidResponse("Solo el revisor puede solicitar una corrección.")
     upgrade(job)
@@ -176,13 +184,16 @@ def advance(job, result):
         job["tasks"] = schedule(job, remaining, job["next_task_id"], [task["id"]])
         job["next_task_id"] += len(remaining)
     if verdict == "changes":
-        if job["remaining_fixes"] == 0:
+        if "persistent" in job and persistence.stalled(job, result["summary"]):
+            persistence.halt(job, "stalled")
+        elif job["remaining_fixes"] == 0:
             job.update(status="blocked", exhausted=True,
                        error="Se agotaron las correcciones automáticas. Revisa el informe.")
             _notice(job, "corrections", "corrections")
         else:
             job["remaining_fixes"] -= 1
-            fixes = schedule(job, ["ejecucion", "revision"], job["next_task_id"], [task["id"]])
+            turns = ["director"] if "persistent" in job else ["ejecucion", "revision"]
+            fixes = schedule(job, turns, job["next_task_id"], [task["id"]])
             job["next_task_id"] += len(fixes)
             if job["tasks"]:
                 job["tasks"][0]["dependencies"].append(fixes[-1]["id"])
@@ -191,6 +202,8 @@ def advance(job, result):
     job["steps"].append(dict(turn=turn, finished=finished, task_id=task["id"],
                              attempts=task["attempts"], recoveries=task["recoveries"],
                              dependencies=task["dependencies"], **result))
+    if "persistent" in job and turn in WRITERS:
+        job["steps"][-1]["edited"] = task["state"] == "publishing"
     job["last_progress"] = finished
     job["queue"] = [item["turn"] for item in job["tasks"]]
     if job["exhausted"]:
@@ -258,6 +271,7 @@ def work(store, job, lock_fd):
                 break
             if stop.exists():
                 raise KeyboardInterrupt
+            persistence.check(job)
             task = _choose(job)
             if task is None:
                 if job["status"] == "running":
@@ -269,6 +283,7 @@ def work(store, job, lock_fd):
                 while time.time() < task:
                     if stop.exists():
                         raise KeyboardInterrupt
+                    persistence.check_time(job)
                     time.sleep(min(0.5, max(0, task - time.time())))
                 continue
             turn = task["turn"]
@@ -298,6 +313,7 @@ def work(store, job, lock_fd):
             store.save(job)
             print(f"[{len(job['steps'])+1}] {label(turn)}", flush=True)
             objective = job["objective"]
+            objective += persistence.instructions(job, role)
             for note in job.get("notes", []):
                 if note.get("task_id") not in (None, task["id"]):
                     continue
@@ -333,6 +349,9 @@ def work(store, job, lock_fd):
                         + json.dumps({k: catalog[k].scope() for k in operations})
                     )
             def before_publish():
+                persistence.check_time(job)
+                if stop.exists():
+                    raise KeyboardInterrupt
                 task["state"] = "publishing"
                 store.save(job)
                 if stop.exists():
@@ -341,7 +360,7 @@ def work(store, job, lock_fd):
             try:
                 result = runner.run(
                     store.project, office.prompt(role, objective, shared),
-                    write=role in WRITERS, model=job["model"], timeout=job["timeout"],
+                    write=role in WRITERS, model=job["model"], timeout=persistence.timeout(job),
                     lock_fd=lock_fd, stop=stop, operations=operations,
                     before_publish=before_publish if role in WRITERS else None,
                     protected_state=store.folder.parent if (
@@ -354,6 +373,7 @@ def work(store, job, lock_fd):
                     # La validación del rol también forma parte del contrato.
                     advance(job, result)
             except runner.RunnerError as exc:
+                persistence.check_time(job)
                 if _recover(job, task, exc):
                     store.save(job)
                     continue
@@ -387,7 +407,9 @@ def work(store, job, lock_fd):
             store.save(job)
         elif job["status"] == "running":
             interrupted = isinstance(exc, ProcessInterrupted) and not stop.exists()
-            if isinstance(exc, KeyboardInterrupt):
+            if isinstance(exc, persistence.Limit):
+                persistence.halt(job, exc.reason)
+            elif isinstance(exc, KeyboardInterrupt):
                 job.update(
                     status="paused",
                     process_interrupted=interrupted,
@@ -399,7 +421,7 @@ def work(store, job, lock_fd):
                         getattr(exc, "code", "execution"))
             job["active_task"] = None
             store.save(job)
-            if isinstance(exc, KeyboardInterrupt) and not interrupted:
+            if isinstance(exc, (KeyboardInterrupt, persistence.Limit)) and not interrupted:
                 permissions.cancel(store, job)
     if job["error"]:
         print(job["error"], flush=True)

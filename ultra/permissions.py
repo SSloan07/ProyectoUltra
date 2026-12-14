@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
-from . import wheels
+from . import persistence, wheels
 from .store import OfficeError
 
 
@@ -144,6 +144,7 @@ def _refresh(store, records):
                 or not (job["status"] == "running" or (
                     job["status"] == "paused" and job.get("process_interrupted") is True))
                 or job.get("awaiting_approval") or job.get("plan")
+                or ("persistent" in job and persistence.time_left(job) <= 0)
                 or store.stop_marker(job).exists()
                 or task["state"] not in ("ready", "running", "waiting")
                 or record.get("fingerprint") != _fingerprint(record)
@@ -206,9 +207,14 @@ def registry(store, *, refresh=True, read_only=False):
             _save(folder, records)
 
 
-def cancel(store, job=None, *, pause=False):
+def cancel(store, job=None, *, pause=False, launch=None):
     with registry(store) as records:
         if pause:
+            if launch is not None:
+                current = store.latest()
+                if (current["id"] != job["id"] or current["status"] != "running"
+                        or current.get("persistent", {}).get("launches") != launch):
+                    raise OfficeError("El encargo ya cambió.")
             store.stop_marker(job).touch(mode=0o600)
         for row in records.values():
             if job is None or row["job_id"] == job["id"]:
@@ -282,6 +288,7 @@ def register(store, job, name, *, expected_scope=None):
         if store.stop_marker(job).exists():
             raise KeyboardInterrupt
         current = store.latest()
+        persistence.check_time(current)
         if (not store.owns_lock() or job.get("project") != str(store.project)
                 or not _matches(expected, current) or current["status"] != "running"
                 or current.get("plan") or current.get("awaiting_approval")
@@ -302,6 +309,7 @@ def consume(store, job, key):
     """El coordinador llama bajo el bloqueo del proyecto. False indica espera."""
     with registry(store) as records:
         row = lookup(records, key)
+        persistence.check_time(job)
         if not _matches(row, job) or row.get("task_id") != job["tasks"][0]["id"]:
             raise OfficeError("El permiso no corresponde al turno seleccionado.")
         if row["status"] == "pending":
@@ -333,6 +341,7 @@ def consume(store, job, key):
                        and other["status"] == "consumed" for other in records.values())):
             row["status"] = "cancelled"
             return True
+        persistence.check_time(current)
         row.update(status="consumed", consumed_at=consumed, result="unknown")
 
     # El consumo ya es duradero. Si hay interrupción, nunca repetir la llamada.

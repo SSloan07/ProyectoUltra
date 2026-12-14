@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from threading import Thread
 
-from . import permissions
+from . import permissions, persistence
 from .engine import RECOVERABLE, ProcessInterrupted, recover_effects, work
 from .store import OfficeError, Store, now, upgrade
 
@@ -22,7 +22,9 @@ def _resumable_blocks(job):
 def _snapshot(store, job):
     state = store.inspect(job)
     uncertain = state["status"] != "running" and recover_effects(store, state)
-    unsafe = uncertain or state.get("exhausted") or any(
+    unsafe = uncertain or state.get("exhausted") or (
+        state["status"] != "running" and persistence.limit(state) is not None
+    ) or any(
         task.get("reason") in ("uncertain", "ambiguous") for task in state.get("tasks", []))
     blocks = (_resumable_blocks(state) if not unsafe and not state.get("awaiting_approval")
               and state["status"] in ("blocked", "failed", "paused") else [])
@@ -57,14 +59,14 @@ def history(project):
     return [_snapshot(store, job) for job in store.history()]
 
 
-def pause(project, job_id):
+def pause(project, job_id, *, launch=None):
     store = Store(project)
     job = store.get(job_id)
     if job["id"] != store.latest()["id"]:
         raise OfficeError("La tarea seleccionada no es la vigente.")
     if job["status"] != "running" or not store.busy():
         raise OfficeError("No hay una tarea en ejecución.")
-    permissions.cancel(store, job, pause=True)
+    permissions.cancel(store, job, pause=True, launch=launch)
     return _snapshot(store, store.get(job_id))
 
 
@@ -76,16 +78,30 @@ def _validate(timeout, retries):
 
 
 def start(project, objective, *, quick=False, plan=False, model=None,
-          timeout=900, retries=1, background=True, recovery_limit=2, recovery_delay=5):
+          timeout=900, retries=None, background=True, recovery_limit=2, recovery_delay=5,
+          persistent=False, minutes=None, max_turns=None, guard=None):
     store = Store(project)
+    if type(persistent) is not bool or (persistent and quick):
+        raise OfficeError("El modo persistente y el modo rápido son independientes.")
+    if not persistent and (minutes is not None or max_turns is not None):
+        raise OfficeError("Usa --persistent para fijar un plazo o un límite de turnos.")
+    if retries is None:
+        retries = 5 if persistent else 1
     _validate(timeout, retries)
     if (type(recovery_limit) is not int or not 0 <= recovery_limit <= 5
             or type(recovery_delay) is not int or not 1 <= recovery_delay <= 300):
         raise OfficeError("Usa de 0 a 5 recuperaciones y una espera de 1 a 300 segundos.")
     with store.lock() as fd:
+        if guard is not None:
+            guard(store)
         job = store.create(
             objective, quick=quick, model=model, timeout=timeout or 900, retries=retries,
         )
+        if persistent:
+            job["persistent"] = persistence.create(
+                persistence.MINUTES if minutes is None else minutes,
+                persistence.MAX_TURNS if max_turns is None else max_turns,
+            )
         upgrade(job)
         job.update(plan=plan, recovery_limit=recovery_limit, recovery_delay=recovery_delay)
         for previous in store.history():
@@ -101,9 +117,11 @@ def start(project, objective, *, quick=False, plan=False, model=None,
 
 
 def resume(project, job_id, *, approve=False, note=None, model=None,
-           timeout=None, background=True, task_id=None):
+           timeout=None, background=True, task_id=None, guard=None):
     store = Store(project)
     with store.lock() as fd:
+        if guard is not None:
+            guard(store)
         job = store.latest() if job_id is None else store.get(job_id)
         from copy import deepcopy
         checkpoint = deepcopy(job)
@@ -117,6 +135,7 @@ def resume(project, job_id, *, approve=False, note=None, model=None,
             job["status"] = "paused"
         if job["status"] == "completed":
             raise OfficeError("Esta tarea ya se completó.")
+        persistence.check(job)
         if job["exhausted"]:
             raise OfficeError("Se agotaron las correcciones. Revisa el informe y crea un nuevo encargo.")
         if not job["tasks"]:
@@ -172,6 +191,62 @@ def resume(project, job_id, *, approve=False, note=None, model=None,
         return _launch(store, job, fd, background)
 
 
+def recover_persistent(project):
+    """Recupera solo al coordinador perdido del encargo vigente y autorizado."""
+    store = Store(project, create=False)
+    if not store.current.is_symlink() or store.busy():
+        return False
+
+    def interrupted(job):
+        return ("persistent" in job and not job["exhausted"] and job["tasks"]
+                and not job.get("awaiting_approval") and not job.get("manual_restart")
+                and (job["status"] == "running" or (
+                    job["status"] == "paused" and job.get("process_interrupted") is True)))
+
+    if not interrupted(store.latest()):
+        return False
+    with store.lock() as fd:
+        job = store.latest()
+        if not interrupted(job):
+            return False
+        if recover_effects(store, job):
+            store.save(job)
+            return False
+        if store.stop_marker(job).exists():
+            # Se pudo perder la señal del proceso justo después de escribir
+            # el marcador. Terminar la pausa sin eliminarlo ni reiniciar.
+            job.update(status="paused", active_task=None, process_interrupted=False)
+            store.save(job)
+            permissions.cancel(store, job)
+            return False
+        if (job["notices"] or any(t["state"] == "blocked" or t["reason"] in (
+                "ambiguous", "uncertain", "decision") for t in job["tasks"])):
+            return False
+        reason = persistence.limit(job)
+        if reason:
+            persistence.halt(job, reason)
+            store.save(job)
+            permissions.cancel(store, job)
+            return False
+        with permissions.registry(store, read_only=True) as records:
+            if any(r["job_id"] == job["id"] and r["status"] in permissions.ACTIVE
+                   for r in records.values()):
+                # Ni la caducidad ni una aprobación deben arrancar al trabajador.
+                job.update(status="paused", process_interrupted=True, active_task=None,
+                           manual_restart=True, error="Revisa el permiso antes de reanudar.")
+                store.save(job)
+                return False
+        p = job["persistent"]
+        if p["restarts"] >= persistence.RESTARTS:
+            job.update(status="paused", process_interrupted=False, active_task=None,
+                       error=persistence.MESSAGES["restarts"])
+            store.save(job)
+            return False
+        p["restarts"] += 1
+        _launch(store, job, fd, True, automatic=True)
+        return True
+
+
 def interrupt(*_):
     raise ProcessInterrupted
 
@@ -183,13 +258,19 @@ def worker(project, fd):
         return work(store, store.latest(), fd)
 
 
-def _launch(store, job, fd, background):
+def _launch(store, job, fd, background, *, automatic=False):
     marker = store.stop_marker(job)
     if marker.exists():
+        if automatic:
+            raise OfficeError("Se ha solicitado una pausa.")
         # Una pausa explícita puede haber interrumpido la cancelación anterior.
         permissions.cancel(store, job)
         marker.unlink(missing_ok=True)
     job.pop("process_interrupted", None)
+    job.pop("manual_restart", None)
+    if "persistent" in job:
+        persistence.check(job)
+        job["persistent"]["launches"] += 1
     job.update(status="running", error=None, active_task=None)
     store.save(job)
     if not background:

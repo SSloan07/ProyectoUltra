@@ -1,0 +1,63 @@
+/* El encargo ocupa el mismo pliego que la conversación, también en el recorrido. */
+#questions #mandate-open{
+  grid-column:1/-1;min-height:44px;padding:0 12px;margin:4px 0;
+  color:var(--pine);background:#e7d5ac70;border:1px solid var(--brass);
+  font-weight:600;font-size:17px;
+}
+#questions #mandate-open:hover{background:#eddbae}
+#questions #mandate-open svg{display:block;color:var(--brass)}
+#mandate{
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+  padding:0 var(--gutter) 20px;scrollbar-color:var(--rule) transparent;
+}
+.mandate-head,.order-actions,.order-lines>div,.plan-check{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.mandate-head{border-bottom:1px solid var(--rule)}
+.mandate-head span{
+  text-align:right;font-weight:600;font-size:11px;letter-spacing:.1em;
+  color:var(--brass);text-transform:uppercase;
+}
+#mandate h3{margin:24px 0 16px;font-size:clamp(25px,3vw,31px);color:var(--pine);outline:0}
+#mandate p{font-size:15px;color:var(--sub);line-height:1.45;margin:12px 0}
+#mandate .order-project{font-weight:600;color:var(--brass);margin-top:-8px}
+#mandate blockquote{
+  margin:20px 0;white-space:pre-wrap;border-left:3px solid var(--brass);
+  padding:2px 0 2px 15px;font:21px/1.35 var(--serif);color:var(--ink);
+}
+.order-lines{font-size:15px;margin:18px 0;border-block:3px double var(--brass)}
+.order-lines>div{padding:10px 0}
+.order-lines>div+div{border-top:1px solid #bca77ea6}
+.order-lines dt{color:var(--sub)}
+.order-lines dd{margin:0;text-align:right;font-weight:600;color:var(--pine)}
+#mandate label{font-size:14px;font-weight:600;color:var(--pine)}
+#mandate textarea,#mandate input[type=number]{
+  width:100%;display:block;height:auto;font:16px/1.4 system-ui,sans-serif;
+  padding:10px;border:1px solid #917d54;background:var(--sheet);color:var(--ink);
+  margin:6px 0 0;border-radius:0;
+}
+.order-limits{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:19px 0 10px}
+.order-limits label{min-width:0}
+.plan-check{justify-content:flex-start;min-height:44px;margin:14px 0;cursor:pointer}
+.plan-check input{width:19px;height:19px;accent-color:var(--pine);margin:0}
+.order-actions{margin-top:20px;flex-wrap:wrap;gap:10px}
+#mandate button{min-height:44px;font-size:15px}
+#mandate .plain{color:var(--brass);text-decoration:underline;text-underline-offset:4px}
+#mandate .plain:hover{color:var(--pine)}
+#mandate .press{color:var(--sheet);background:var(--pine);padding:11px 17px;text-align:center;margin-left:auto}
+#mandate .press:hover{color:var(--gold);background:#092b23}
+#mandate button:disabled{opacity:.58}
+#mandate .order-error{font-size:14px;font-weight:600;color:var(--seal);margin-bottom:0}
+@media(max-height:790px),(max-width:720px){
+  #conversation:has(#mandate:not([hidden])){overflow:hidden}
+  #mandate h3{margin:16px 0}
+  #mandate p{font-size:14px}
+  #mandate blockquote{font-size:18px;margin:14px 0}
+  .order-lines>div{padding:7px 0}
+  .order-actions{margin-top:15px}
+  #mandate .press{padding-inline:12px}
+  .mandate-head span{font-size:10px}
+}
+@media(max-height:370px){
+  #conversation:has(#mandate:not([hidden])) .letterhead{display:none}
+}

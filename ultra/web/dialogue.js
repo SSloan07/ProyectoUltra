@@ -31,13 +31,13 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     work:'¿En qué trabajas ahora?',recent:'¿Qué has hecho últimamente?',
     pending:'¿Necesitas algo de mí?',team:'¿Cómo va el equipo?',duty:'¿Cuál es tu función?'
   };
-  let role='',remote=false,request=null;
+  let role='',remote=false,request=null,orders=null;
   const active=()=>panel.open;
   const log=()=>entries.get(role)||[];
   function updateForm(){
     if(!active())return;
     const enabled=!!chatToken&&online;
-    const input=find('textarea');
+    const input=find('#reply textarea');
     const submit=find('[data-send]');
     const ask=find('[data-mode="codex"]');
     ask.disabled=!enabled;
@@ -46,12 +46,14 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     ask.setAttribute('aria-pressed',String(remote));
     find('#questions').hidden=remote;
     find('#notice').hidden=!remote;
-    input.placeholder=remote?'Escribe un mensaje para Codex…':'Pregunta por mi trabajo…';
-    submit.textContent=remote?'Enviar a Codex':'Preguntar';
+    input.placeholder=remote?'Escribe un mensaje para Codex…':orders&&directorToken?
+      'Activa el modo persistente para…':'Pregunta por mi trabajo…';
+    submit.textContent=orders?.recognizes(input.value)?'Revisar encargo':remote?'Enviar a Codex':'Preguntar';
     submit.disabled=!input.value.trim()||(remote&&(!enabled||!!request));
     find('#erase').disabled=log().length===0 || request?.role===role;
     find('#busy').hidden=!remote||!request;
     find('#busy').textContent=request?.role===role?'Codex está respondiendo…':'Hay una consulta en curso en la oficina.';
+    orders?.update();
   }
   function refresh(){
     if(!active())return;
@@ -175,7 +177,8 @@ const dialogue=typeof document==='undefined'?null:(()=>{
           <button data-mode="codex" aria-pressed="false">Conversar con Codex</button>
         </div>
         <div id="questions">
-          ${['recent','pending','team','duty'].map(k=>`<button data-ask="${k}">${prompts[k]}${chevron}</button>`).join('')}
+          ${id==='director'?`<button id="mandate-open" type="button" hidden>Modo persistente ${chevron}</button>`:''}
+          ${(id==='director'&&directorToken?['pending','team']:['recent','pending','team','duty']).map(k=>`<button data-ask="${k}">${prompts[k]}${chevron}</button>`).join('')}
         </div>
         <p id="notice" hidden>Cada envío usa tu cuota de Codex. Incluye tu mensaje, el resumen público del personaje y hasta cuatro intercambios previos con Codex. Sin archivos ni ediciones.</p>
         <small id="busy" role="status" hidden></small>
@@ -184,7 +187,9 @@ const dialogue=typeof document==='undefined'?null:(()=>{
           <div class="actions"><button type="button" id="erase">Borrar charla</button>
             <button type="submit" data-send disabled>Preguntar</button></div>
         </form>
-      </div>`;
+      </div>
+      ${id==='director'?'<section id="mandate" aria-label="Modo persistente" hidden></section>':''}`;
+    if(id==='director')orders=directorPanel(panel,speak);
     panel.showModal();
     refresh();
     display();
@@ -196,11 +201,11 @@ const dialogue=typeof document==='undefined'?null:(()=>{
       document.body.classList.remove('in-person');
       visit.control('dismiss');
     }
-    role='';remote=false;
+    orders=null;role='';remote=false;
     panel.replaceChildren();
   }
   function clear(){close();entries.clear()}
-  panel.addEventListener('cancel',e=>{e.preventDefault();close()});
+  panel.addEventListener('cancel',e=>{e.preventDefault();if(!orders?.back())close()});
   panel.addEventListener('click',event=>{
     if(event.target===panel){
       const r=panel.getBoundingClientRect();
@@ -210,35 +215,38 @@ const dialogue=typeof document==='undefined'?null:(()=>{
     const b=event.target.closest('button');
     if(!b||b.disabled)return;
     if(b.hasAttribute('data-end'))close();
+    else if(b.id==='mandate-open')orders?.open();
     else if(b.dataset.mode){
       remote=b.dataset.mode==='codex';
       updateForm();
-      find('textarea').focus({preventScroll:true});
+      find('#reply textarea').focus({preventScroll:true});
     }else if(b.dataset.ask){
       const category=b.dataset.ask;
       answer(prompts[category],category);
     }else if(b.id==='erase'){
       entries.set(role,[]);
-      find('textarea').value='';
+      find('#reply textarea').value='';
       display();
     }
   });
-  panel.addEventListener('input',updateForm);
+  panel.addEventListener('input',event=>{if(event.target.closest('#reply'))updateForm()});
   panel.addEventListener('submit',event=>{
     event.preventDefault();
-    const input=find('textarea');
+    if(!event.target.closest('#reply'))return;
+    const input=find('#reply textarea');
     const question=input.value.trim();
     if(!question||find('[data-send]').disabled)return;
     input.value='';
+    if(orders?.handle(question,remote)){updateForm();return}
     if(remote)askCodex(question);
     else answer(question,localQuestion(question));
     updateForm();
     input.focus({preventScroll:true});
   });
   panel.addEventListener('keydown',event=>{
-    if(!remote&&event.target.tagName==='TEXTAREA'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+    if(!remote&&event.target.matches('#reply textarea')&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
       event.preventDefault();
-      find('form').requestSubmit();
+      find('#reply form').requestSubmit();
     }
   });
   return {active,open,close,clear,refresh};

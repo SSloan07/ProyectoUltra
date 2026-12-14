@@ -1,4 +1,4 @@
-"""Oficina local de solo lectura con diálogo opcional y explícito."""
+"""Oficina en bucle local. Consultas, conversaciones y mandatos independientes."""
 
 import json
 import os
@@ -6,13 +6,15 @@ import secrets
 import shutil
 import stat
 import threading
+import time
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import characters, notion_preview, runner
-from .store import Store
+from . import characters, notion_preview, runner, service
+from .director import Director
+from .store import OfficeError, Store
 
 
 _WEB = Path(__file__).resolve().with_name("web")
@@ -71,7 +73,7 @@ class _Handler(BaseHTTPRequestHandler):
         # No guardar URLs ni cabeceras de las consultas.
         pass
 
-    def _headers(self, code, content_type, size, *, capability=None):
+    def _headers(self, code, content_type, size, *, capability=None, director=None):
         self.send_response_only(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(size))
@@ -84,6 +86,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         if capability:
             self.send_header("X-Ultra-Dialog", capability)
+        if director:
+            self.send_header("X-Ultra-Director", director.token)
         self.end_headers()
 
     def send_error(self, code, message=None, explain=None):
@@ -111,14 +115,18 @@ class _Handler(BaseHTTPRequestHandler):
             try:
                 office = notion_preview.preview(self.server.project)
                 token = None
+                director = None
                 if route == "/api/visit":
                     token = self.server.chat_token
                     office = dict(office=office, people=characters.portraits(office))
+                    director = getattr(self.server, "director", None) if token else None
+                    if director:
+                        office["director"] = director.state()
                 data = json.dumps(office).encode()
             except Exception:
                 # Un registro inválido no debe revelar detalles del proyecto.
                 return self.send_error(503)
-            self._headers(200, "application/json", len(data), capability=token)
+            self._headers(200, "application/json", len(data), capability=token, director=director)
             if self.command != "HEAD":
                 self.wfile.write(data)
             return
@@ -135,12 +143,20 @@ class _Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        if self.path != "/api/dialogue":
+        if self.path not in ("/api/dialogue", "/api/director"):
             return self.send_error(404)
+        is_order = self.path == "/api/director"
+        director = getattr(self.server, "director", None)
+        if is_order:
+            header, token = "X-Ultra-Director", director.token if director else None
+            other = "X-Ultra-Dialog"
+        else:
+            header, token = "X-Ultra-Dialog", self.server.chat_token
+            other = "X-Ultra-Director"
         if (not self._local() or not self.headers.get("Origin")
-                or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
-                or not self.server.chat_token
-                or self.headers.get_all("X-Ultra-Dialog") != [self.server.chat_token]):
+                or self.headers.get_all("Sec-Fetch-Site", ["same-origin"]) != ["same-origin"]
+                or not self.server.chat_token or not token or other in self.headers
+                or self.headers.get_all(header) != [token]):
             return self.send_error(403)
         if (self.headers.get_all("Content-Type") != ["application/json"]
                 or "Transfer-Encoding" in self.headers
@@ -154,6 +170,8 @@ class _Handler(BaseHTTPRequestHandler):
             if len(raw) != length:
                 return self.send_error(400)
             payload = json.loads(raw.decode("utf-8"), object_pairs_hook=runner._unique_object)
+            if is_order:
+                return self._director(director, payload)
             request = characters.validate(payload)
         except (ValueError, OSError, RecursionError):
             return self.send_error(400)
@@ -173,16 +191,47 @@ class _Handler(BaseHTTPRequestHandler):
         self._headers(200, "application/json", len(data))
         self.wfile.write(data)
 
+    def _director(self, director, payload):
+        try:
+            data = json.dumps(director.handle(payload)).encode()
+        except ValueError:
+            return self.send_error(400)
+        except OfficeError:
+            return self.send_error(409)
+        except Exception:
+            return self.send_error(503)
+        self._headers(200, "application/json", len(data))
+        self.wfile.write(data)
+
+
+class _OfficeServer(ThreadingHTTPServer):
+    next_check = 0
+
+    def service_actions(self):
+        # El coordinador vive aparte. La recuperación no depende de peticiones
+        # de la pestaña ni se dispara al consultar el contrato de Notion.
+        if not self.chat_token or not self.director or time.monotonic() < self.next_check:
+            return
+        self.next_check = time.monotonic() + 10
+        self.director.expire()
+        try:
+            self.director.check_project()
+            service.recover_persistent(self.project)
+        except (OfficeError, OSError, ValueError, TypeError, KeyError):
+            # Otro proceso puede haber tomado el bloqueo durante la comprobación.
+            pass
+
 
 def create_server(project=".", port=8765):
     """El puerto asignado con port=0 se consulta en server.server_port."""
     if not 0 <= port <= 65535:
         raise ValueError("El puerto debe estar entre 0 y 65535.")
     path = Store(project, create=False).project
-    server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    server = _OfficeServer(("127.0.0.1", port), _Handler)
     server.project = path
     server.chat_token = secrets.token_urlsafe(32)
     server.chat_lock = threading.Lock()
+    server.director = Director(path)
     return server
 
 
@@ -190,11 +239,14 @@ def serve(project=".", port=8765, *, chat=True):
     with create_server(project, port) as server:
         if not chat:
             server.chat_token = None
+            server.director = None
         print(f"Oficina en http://127.0.0.1:{server.server_port}/ · Ctrl+C para salir", flush=True)
         if (_WEB / "plano" / "index.html").is_file():
             print(f"Recorrido 3D en http://127.0.0.1:{server.server_port}/#visita/planificacion", flush=True)
         if not chat:
             print("Solo consultas locales · Codex desactivado", flush=True)
+        else:
+            print(f"Director general en http://127.0.0.1:{server.server_port}/#sala/direccion", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

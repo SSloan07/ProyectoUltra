@@ -38,7 +38,7 @@ def parse():
         if command == "oficina":
             sub.add_argument(
                 "--sin-codex", action="store_true",
-                help="Desactivar las consultas opcionales a Codex y conservar el diálogo local",
+                help="Solo consultas locales. Desactivar Codex, encargos y recuperación automática",
             )
             sub.add_argument(
                 "--port", type=int, default=8765,
@@ -49,11 +49,18 @@ def parse():
             sub.add_argument('--interval', type=positive, default=60, help='Segundos entre ciclos')
         if command == "run":
             sub.add_argument("objective", help="Objetivo y criterios de aceptación")
-            sub.add_argument(
+            modes = sub.add_mutually_exclusive_group()
+            modes.add_argument(
                 "--quick",
                 action="store_true",
                 help="Plan, implementación y revisión sin mesa",
             )
+            modes.add_argument("--persistent", "--persistente", action="store_true",
+                               help="Volver a planificar tras cada revisión pendiente")
+            sub.add_argument("--minutes", type=positive,
+                             help="Plazo total del modo persistente en minutos (1 a 1440, por defecto 120)")
+            sub.add_argument("--max-turns", type=positive,
+                             help="Llamadas máximas a Codex en modo persistente (3 a 60, por defecto 18)")
             sub.add_argument(
                 "--plan",
                 action="store_true",
@@ -63,8 +70,7 @@ def parse():
                 "--retries",
                 type=int,
                 choices=range(6),
-                default=1,
-                help="Correcciones automáticas por ejecución (por defecto 1)",
+                help="Correcciones automáticas (por defecto 1, o 5 en modo persistente)",
             )
         if command in ("run", "resume"):
             sub.add_argument(
@@ -156,7 +162,8 @@ def launch(args):
     else:
         result = service.start(
             args.path, args.objective, quick=args.quick, plan=args.plan,
-            retries=args.retries, **options,
+            retries=args.retries, persistent=args.persistent, minutes=args.minutes,
+            max_turns=args.max_turns, **options,
         )
     if not args.background:
         return result

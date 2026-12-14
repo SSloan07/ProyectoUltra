@@ -30,6 +30,7 @@ const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-
 let data, byJob, byRole, online=false, signature, lastRead, filter='', limit=30, detailStack=[];
 let hasPlan=false;
 let people={},chatToken=null;
+let directorState=null,directorToken=null;
 const section = () => location.hash.slice(1).split('/')[0] || 'oficina';
 const selectedRoom = () => {
   const id = location.hash.slice(1).split('/')[1];
@@ -135,7 +136,8 @@ function roomPage(id){
       <span><a href="${linkTo(prev)}" aria-label="Ir a ${name(prev)}">←</a>
       <a href="${linkTo(next)}" aria-label="Ir a ${name(next)}">→</a></span>
       </div>
-      <div class="caption"><h1>${name(id)}</h1><p>${departments[id][1]}</p>
+      <div class="caption"><h1>${name(id)}</h1><p>${id==='direccion'&&directorToken?
+        'Habla con Rafael Ocampo para encargarle un trabajo en modo persistente.':departments[id][1]}</p>
         ${hasPlan?`<a class="enter-room" href="#visita/${id}">Entrar en 3D ${arrow}</a>`:''}
       </div>
     </div>
@@ -301,7 +303,9 @@ async function refresh(){
     if(incoming.version!==1 || !incoming.weekly)throw Error();
     const token=res.headers.get('X-Ultra-Dialog');
     if(data && data.project!==incoming.project) dialogue.clear();
-    const next=JSON.stringify({...incoming,weekly:{...incoming.weekly,as_of:null},token,people:packet.people});
+    directorToken=res.headers.get('X-Ultra-Director');
+    directorState=packet.director||null;
+    const next=JSON.stringify({...incoming,weekly:{...incoming.weekly,as_of:null},token,people:packet.people,directorToken,directorState});
     chatToken=token;
     people=packet.people;
     const changed=next!==signature || !online;
